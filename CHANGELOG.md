@@ -22,7 +22,7 @@
 - 演示空间全屋能耗看板：周用电总量、变化趋势、日均与高峰、7 日柱状图、设备用电构成与文字洞察。
 - 设备控制：灯光亮度 / 色温、空调温度 / 模式 / 风速、窗帘开合、加湿器湿度、音箱音量、开关插座等；操作乐观更新、失败回滚与明确提示。
 - 文档与发布：README 顶部 CI、Release Windows、动态版本号、最新 Release、License 与官方 DSH 徽章；`CI` 与 `Release Windows` 工作流；发布说明由 `CHANGELOG.md` 自动生成。
-- 分发产物：`MiHomeGlass-1.0.0-Setup.exe`（NSIS 安装版）、`MiHomeGlass-1.0.0-Portable.exe`（单文件便携版）、`MiHomeGlass-1.0.0-Source.zip`（对应源码）与 `SHA256SUMS.txt`。
+- 分发产物：`MiHomeGlass-1.0.0-Setup.exe`（NSIS 安装版）、`MiHomeGlass-1.0.0-Green.zip`（绿色解压版：ZIP 解压即用，无需安装）、`MiHomeGlass-1.0.0-Source.zip`（对应源码）与 `SHA256SUMS.txt`。
 
 ### 体验与修复
 
@@ -39,7 +39,7 @@
 ### 许可与发布
 
 - 本项目原创代码与整体分发版本改为 **GPL-3.0-or-later**，Copyright (C) 2026 lyhxx；第三方 MIT / BSD / Apache-2.0 / OFL 声明保留在 `THIRD_PARTY_NOTICES.md`。
-- 安装版与便携版内 `resources/legal/` 随附 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`；设置页「关于流光」提供许可与源代码链接。
+- 安装版与绿色解压版内 `resources/legal/` 随附 `LICENSE`、`NOTICE`、`THIRD_PARTY_NOTICES.md`；设置页「关于流光」提供许可与源代码链接。
 - `Release Windows` 重新发布时删除旧 Release 并使用修正后的 `v1.0.0` 标签；源码归档、许可证文本、版本更新说明与校验文件随 Release 一并发布。
 
 ### 已知边界
@@ -47,6 +47,6 @@
 - 构建环境仍无法完成真实账号扫码登录与真实设备控制的端到端自动化验证；本轮已通过用户运行中的真实账号快照与统计返回值核对米家智能插座3、米家智能温湿度计3 mini 等真实设备的名称、读数与统计倍率，其余设备与后续固件差异以米家实际返回为准。
 - 全屋能耗看板目前仍为演示数据；单设备历史统计仅部分型号支持。目前仅对已核对倍率的型号展示真实用电历史（米家智能插座3）；米家智能温湿度计3 mini 的统计接口实测没有返回历史数据。
 - 设备新增 / 重命名 / 场景编排仍需在米家 App 中完成；真实设备可调项取决于型号规格。
-- 当前安装包与便携版未进行代码签名。
+- 当前安装包与绿色解压版未进行代码签名。
 
 [1.0.0]: https://github.com/lyhxx/mijia-glass-pc/releases/tag/v1.0.0

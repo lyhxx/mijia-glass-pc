@@ -31,7 +31,7 @@ const notes = [
   '| 文件 | 说明 |',
   '| --- | --- |',
   '| `MiHomeGlass-' + version + '-Setup.exe` | 安装版（NSIS，可选安装目录，创建快捷方式） |',
-  '| `MiHomeGlass-' + version + '-Portable.exe` | 便携版（单文件，无需安装） |',
+  '| `MiHomeGlass-' + version + '-Green.zip` | 绿色解压版（解压即用，无需安装） |',
   '| `MiHomeGlass-' + version + '-Source.zip` | 完整对应源代码（GPL-3.0-or-later） |',
   '| `SHA256SUMS.txt` | SHA-256 校验值 |',
   '',

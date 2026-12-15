@@ -16,18 +16,18 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "npm run typecheck && vite build",
     "build:server": "node scripts/build-server.mjs",
-    "dist": "npm run build && npm run build:server && npm run setup:electron && electron-builder --win --publish never && node scripts/checksums.mjs",
+    "dist": "npm run build && npm run build:server && npm run setup:electron && electron-builder --win --publish never && node scripts/green-zip.mjs && node scripts/checksums.mjs",
     "pack": "npm run build && npm run build:server && npm run setup:electron && electron-builder --win --dir --publish never",
     "test:server": "server\\.venv\\Scripts\\python.exe -m pytest server/tests -q",
     "preview": "vite preview --host 127.0.0.1",
     "start": "npm run setup:electron && node scripts/launch-electron.mjs",
     "setup:server": "node scripts/setup-server.mjs",
-    "dist:installer": "npm run build && npm run build:server && npm run setup:electron && electron-builder --win nsis --publish never && node scripts/checksums.mjs",
-    "dist:portable": "npm run build && npm run build:server && npm run setup:electron && electron-builder --win portable --publish never && node scripts/checksums.mjs",
+    "dist:installer": "npm run build && npm run build:server && npm run setup:electron && electron-builder --win nsis --publish never && node scripts/green-zip.mjs && node scripts/checksums.mjs",
     "checksums": "node scripts/checksums.mjs",
     "version:show": "node -p \"require('./package.json').version\"",
     "setup:electron": "node node_modules/electron/install.js",
-    "release:notes": "node scripts/release-notes.mjs"
+    "release:notes": "node scripts/release-notes.mjs",
+    "green:zip": "node scripts/green-zip.mjs"
   },
   "dependencies": {},
   "devDependencies": {
@@ -99,12 +99,6 @@
           "arch": [
             "x64"
           ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
         }
       ],
       "icon": "build/icon.ico",
@@ -126,9 +120,6 @@
       "artifactName": "MiHomeGlass-${version}-Setup.${ext}"
     },
     "electronDist": "node_modules/electron/dist",
-    "npmRebuild": false,
-    "portable": {
-      "artifactName": "MiHomeGlass-${version}-Portable.${ext}"
-    }
+    "npmRebuild": false
   }
 }

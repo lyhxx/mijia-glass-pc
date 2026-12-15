@@ -13,7 +13,7 @@ cd mijia-glass-pc
 # 安装前端与 Electron 构建依赖（运行时依赖已被 Vite 打包，均在 devDependencies）
 npm install
 
-# Electron 45 的 npm 包不自带二进制，需要显式下载一次（安装版/便携版打包脚本也会自动检查）
+# Electron 45 的 npm 包不自带二进制，需要显式下载一次（安装版/绿色版打包脚本也会自动检查）
 npm run setup:electron
 
 # 创建 server/.venv（自动寻找本机 Python 3.10–3.13，包含 uv 管理的解释器）并安装后端依赖
@@ -78,7 +78,7 @@ mijia-glass-pc/
 ├── scripts/                   启动 Electron、构建 sidecar、图标、开发 API、校验和
 ├── build/                     icon.png / icon.ico
 ├── docs/                      DEVELOPMENT.md、API_CONTRACT.md、backend-notes.md、截图与调研资料
-├── release/                   安装版、便携版、校验文件（gitignore 忽略）
+├── release/                   安装版、绿色解压版、源码归档、校验文件（gitignore 忽略）
 ├── CHANGELOG.md               更新日志
 └── package.json               npm 脚本、依赖与 electron-builder 配置
 ```
@@ -125,7 +125,7 @@ mijia-glass-pc/
 - 真实设备的新增、删除、重命名、房间调整和场景编排仍需在米家 App 中完成。
 - 真实快照/控制依赖 `mijiaAPI` 的同步 HTTP 调用（库无超时参数）；极慢网络下可能超过前端 25 秒请求超时，界面会提示失败并允许重试，不会丢失凭据。
 - `mijiaAPI` 采用 GPL-3.0-or-later；发布包打包了该库，因此本项目整体按 GPL-3.0-or-later 发布。完整许可文本见 [`LICENSE`](../LICENSE)，版权与源码说明见 [`NOTICE`](../NOTICE)，第三方声明见 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)。
-- GPL 合规要点：根目录 `LICENSE`（GPLv3 全文）、`NOTICE`、`THIRD_PARTY_NOTICES.md`；`package.json`/`package-lock.json` 的 `license` 字段；`build.extraResources` 将三份许可文件放入安装版/便携版的 `resources/legal/`；Release 附带对应源码归档；设置页「关于流光」提供许可和源码链接。
+- GPL 合规要点：根目录 `LICENSE`（GPLv3 全文）、`NOTICE`、`THIRD_PARTY_NOTICES.md`；`package.json`/`package-lock.json` 的 `license` 字段；`build.extraResources` 将三份许可文件放入安装版/绿色版的 `resources/legal/`；Release 附带对应源码归档；设置页「关于流光」提供许可和源码链接。
 
 ## 4.1 界面文案与视觉规范（维护约定）
 
@@ -144,26 +144,26 @@ npm run build
 # 后端打包成 server\dist\mijia-server.exe（首次会自动安装 PyInstaller）
 npm run build:server
 
-# 一次生成两个分发版本：NSIS 安装版 + 单文件便携版 + SHA256SUMS.txt
+# 一次生成两个分发版本：NSIS 安装版 + 绿色解压版 ZIP + SHA256SUMS.txt
 npm run dist
 
 # 单独构建其中一个：
-npm run dist:installer   # release\MiHomeGlass-<version>-Setup.exe
-npm run dist:portable    # release\MiHomeGlass-<version>-Portable.exe
+npm run dist:installer   # release\MiHomeGlass-<version>-Setup.exe + Green.zip
+npm run pack && npm run green:zip   # 只生成 release\win-unpacked 与 MiHomeGlass-<version>-Green.zip
 
 # 重新计算 release 中已有产物的校验值
 npm run checksums
 ```
 
-`npm run dist` 流程：`npm run build` → `npm run build:server` → `npm run setup:electron` → `electron-builder --win --publish never`（同时构建 `nsis` 与 `portable` 两个 x64 目标）→ `node scripts/checksums.mjs`。`--publish never` 用来关闭 electron-builder 在标签构建时的隐式发布，GitHub Release 由后续的 `softprops/action-gh-release` 步骤统一负责。
+`npm run dist` 流程：`npm run build` → `npm run build:server` → `npm run setup:electron` → `electron-builder --win --publish never`（构建 `nsis` x64 安装版，并生成 `release\win-unpacked`）→ `node scripts/green-zip.mjs`（把 `win-unpacked` 里的文件打包成绿色解压版 ZIP）→ `node scripts/checksums.mjs`。`--publish never` 用来关闭 electron-builder 在标签构建时的隐式发布，GitHub Release 由后续的 `softprops/action-gh-release` 步骤统一负责。
 
 | 文件 | 说明 |
 | --- | --- |
 | `release\MiHomeGlass-<version>-Setup.exe` | 安装版：NSIS 向导、可选目录、创建桌面/开始菜单快捷方式、可从「应用和功能」卸载 |
-| `release\MiHomeGlass-<version>-Portable.exe` | 便携版：单文件 NSIS portable 包装，自解压到临时目录运行，不写安装目录 |
-| `release\SHA256SUMS.txt` | 两个 exe（以及存在时的 Source.zip）的 SHA-256（`sha256sum` 格式） |
+| `release\MiHomeGlass-<version>-Green.zip` | 绿色解压版：`win-unpacked` 内容打包成 ZIP；解压到任意文件夹后直接运行 `米家桌面 · 流光.exe`，不需安装，也不会每次自解压到临时目录 |
+| `release\SHA256SUMS.txt` | Setup.exe、Green.zip（以及存在时的 Source.zip）的 SHA-256（`sha256sum` 格式） |
 | `release\MiHomeGlass-<version>-Source.zip` | 发布工作流用 `git archive HEAD` 生成的对应源码归档（本地未提交时不会自动生成） |
-| `release\win-unpacked\` | 免安装目录（`npm run pack` 或 electron-builder 的中间产物） |
+| `release\win-unpacked\` | 构建安装版时生成的已展开程序目录（绿色 ZIP 的打包来源；也可用 `npm run pack` 直接生成） |
 
 打包要点：
 
@@ -175,18 +175,18 @@ npm run checksums
 - 主进程从 `/api/health` 读取真实 uvicorn PID，退出时用 `taskkill /pid <pid> /T /F`（同步）终止启动进程树与健康检查报告的进程，避免 Windows 上 venv launcher / PyInstaller 子进程残留。
 - 后端 exe 入口：`server\dist\mijia-server.exe --port <port> --data-dir <dir>`；Electron 启动时以随机空闲端口启动它并等待 `/api/health`。
 
-### 便携版与安装版行为
+### 绿色解压版与安装版行为
 
 - 安装版使用 NSIS 非一键安装（`oneClick: false`, `perMachine: false`），允许更改安装目录，创建桌面与开始菜单快捷方式；静默安装参数 `/S /D=<目录>`，卸载 `/S`。
-- 便携版是单文件 NSIS portable 包装：首次启动先解压 Electron 与 PyInstaller 后端到临时目录，再启动应用，因此比安装版慢几秒。
-- 便携版退出后会关闭后端与临时应用进程；用户数据（登录、设置）保存在 `%APPDATA%\米家桌面 · 流光`，不会随 exe 移动。
+- 绿色解压版是一个 ZIP：把 `win-unpacked` 中的 Electron、后端 exe、`resources/legal/` 许可文件原样压缩。下载后完整解压到任意文件夹，双击 `米家桌面 · 流光.exe` 即可运行；不需要安装，也不会自解压到临时目录。
+- 绿色版请从解压后的文件夹运行，不要只打开 ZIP 预览或复制单个 exe；自动启动依赖解压目录保持不变。用户数据（登录、设置）仍保存在 `%APPDATA%\米家桌面 · 流光`，不会随文件夹移动。
 
 ## 6. GitHub Actions 与发布
 
 | 工作流 | 文件 | 触发 | 作用 |
 | --- | --- | --- | --- |
 | **CI** | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | push 到任意分支、Pull Request | `windows-latest` 上安装依赖、运行后端测试、前端类型检查与生产构建 |
-| **Release Windows** | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | 推送 `v*` 标签、手动 `workflow_dispatch` | 校验版本 → 测试 → 构建安装版与便携版 → 生成对应源码归档并重算校验 → 上传 Artifacts → 发布 GitHub Release |
+| **Release Windows** | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | 推送 `v*` 标签、手动 `workflow_dispatch` | 校验版本 → 测试 → 构建安装版与绿色解压版 ZIP → 生成对应源码归档并重算校验 → 上传 Artifacts → 发布 GitHub Release |
 
 ### 触发一次发布
 
@@ -202,7 +202,7 @@ git push origin v1.0.1
 
 在 GitHub 仓库 **Actions → Release Windows → Run workflow** 选择分支运行。工作流读取 `package.json` 的版本号；标签 `v<version>` 不存在时，会在当前提交上创建该标签（`target_commitish: github.sha`），并创建或更新对应 Release。
 
-运行完成后，在 **Releases** 页面可下载 `MiHomeGlass-<version>-Setup.exe`、`MiHomeGlass-<version>-Portable.exe`、`MiHomeGlass-<version>-Source.zip`（对应源码）与 `SHA256SUMS.txt`；同一次构建的这四个文件也会保存在该次 Actions 运行的 **Artifacts** 中（保留 14 天）。源码归档在 `npm run dist` 之后由 `git archive HEAD` 生成并重新执行 `npm run checksums`。
+运行完成后，在 **Releases** 页面可下载 `MiHomeGlass-<version>-Setup.exe`、`MiHomeGlass-<version>-Green.zip`（绿色解压版）、`MiHomeGlass-<version>-Source.zip`（对应源码）与 `SHA256SUMS.txt`；同一次构建的这四个文件也会保存在该次 Actions 运行的 **Artifacts** 中（保留 14 天）。源码归档在 `npm run dist` 之后由 `git archive HEAD` 生成并重新执行 `npm run checksums`。
 
 Release 说明由 `npm run release:notes`（`scripts/release-notes.mjs`）自动生成：它读取 `CHANGELOG.md` 中与 `package.json` 版本相同的 `## [<version>]` 条目，写成 `.release-notes.md` 后由工作流以 `body_path` 发布，并附上下载表、源码归档说明、GPL-3.0-or-later 许可声明与校验文件说明。**发布前必须先在 CHANGELOG 写好该版本的简要更新介绍**；找不到对应条目时脚本会失败。
 
@@ -213,7 +213,7 @@ Release 说明由 `npm run release:notes`（`scripts/release-notes.mjs`）自动
 1. 确认 `package.json` 版本仍为 `1.0.0`，`CHANGELOG.md` 的 `## [1.0.0]` 已包含最终更新说明；
 2. 提交并推送到 `main`；
 3. 删除 GitHub 上的旧 Release（以及对应的 `v1.0.0` 标签）；本地 `git tag -f v1.0.0` 指向修正提交，再 `git push -f origin v1.0.0`；
-4. 等待 **Release Windows** 成功，核对新 Release 含 Setup、Portable、Source.zip、SHA256SUMS.txt，正文含版本更新说明与 GPL 声明；下载安装版后确认 `resources/legal/` 内许可文件存在。
+4. 等待 **Release Windows** 成功，核对新 Release 含 Setup、Green.zip、Source.zip、SHA256SUMS.txt，正文含版本更新说明与 GPL 声明；解压绿色版后确认 `resources/legal/` 内许可文件存在，且能从解压后的 exe 启动应用。
 
 README 顶部维护 CI、Release Windows、动态版本号（shields 读取 `package.json`）、最新 Release、License 与官方 DSH 徽章；DSH 徽章使用官方提供的 `powered_by-dsh` 图片，不自行改色或改文案。
 
@@ -248,7 +248,7 @@ npm run version:show
 - 浏览器端到端（真实后端 + Chromium）：进入演示、卡片开关、滑块目标温度、空调模式下拉与风速分段、场景执行、搜索/房间筛选、离线设备提示、收藏、家庭切换、主题切换；无页面异常。
 - Electron 开发模式与生产构建冒烟：真实窗口、preload 桥、spawn sidecar、进入演示、Liquid Glass canvas 渲染、CSP 生效；关闭窗口后 sidecar 正常结束、无残留进程。
 - NSIS 安装版：静默安装到临时目录 → 启动已安装程序（`isPackaged=true`、后端来自 `resources/backend/mijia-server.exe`、进入演示、窗口最大化/还原）→ 静默卸载，目录与快捷方式清理干净，退出码均为 0。
-- 单文件便携版：在临时解压目录启动 → 标题栏显示 `v1.0.0`、`app.getInfo().version` 与 `/api/health.version` 均为 `1.0.0` → 进入演示，11 个玻璃 canvas 正常渲染 → 关闭窗口后进程退出码 0、无残留后端。
+- 绿色解压版：把 `Green.zip` 解压到新文件夹 → 启动 `米家桌面 · 流光.exe`，确认 `resources/legal/` 许可文件存在、标题栏与 `/api/health.version` 均为 `1.0.0`、进入演示与设置页正常 → 关闭窗口后退出码 0、无残留后端。
 - 设备洞察：演示插座/开关返回 7 日用电与当前功率，关闭后当前功率归零且历史保留；温湿度计返回 24 小时温湿度序列；普通灯具给出缺省说明；未知设备 404。
 - 视觉回归：晨光/暮色两套主题下检查概览、设备、场景、能耗、设置与设备详情；1480×940 与 1180×760 无横向溢出；设备详情弹窗不透明可读；页面与弹窗中的装饰性英文、原始设备型号与设备 ID 已清除。
 - 前端 `typecheck` 通过；后端测试 149 passed。

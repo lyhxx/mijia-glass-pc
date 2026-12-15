@@ -25,5 +25,5 @@
 - 上述 MIT、BSD、Apache-2.0、OFL 等第三方许可与 GPL-3.0-or-later 兼容，它们各自的原始声明保持不变。
 - Liquid Glass UI 组件的 MIT 许可证头保留在源文件中；字体许可证文本位于对应的 `@fontsource-variable` npm 包内。
 - PyInstaller 的 bootloader exception 允许将其启动器用于不同许可的程序，本项目整体仍按 GPL-3.0-or-later 分发。
-- `mijiaAPI` 的完整许可文本与源文件位于其发布仓库；本项目已将其许可证全文作为 `LICENSE` 随仓库、安装包及便携版分发。
+- `mijiaAPI` 的完整许可文本与源文件位于其发布仓库；本项目已将其许可证全文作为 `LICENSE` 随仓库、安装包及绿色解压版 ZIP 分发。
 - 本文件与 `LICENSE` 不提供任何担保；本文件不构成法律意见。

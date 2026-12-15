@@ -38,15 +38,15 @@
 | 版本 | 文件名 | 适合谁 |
 | --- | --- | --- |
 | **安装版** | `MiHomeGlass-1.0.0-Setup.exe` | 希望像普通软件一样安装、从桌面或开始菜单启动、在「应用和功能」里卸载 |
-| **便携版** | `MiHomeGlass-1.0.0-Portable.exe` | 希望免安装、放进 U 盘或任意文件夹直接运行；首次启动会稍慢几秒 |
+| **绿色版（解压即用）** | `MiHomeGlass-1.0.0-Green.zip` | 希望免安装：下载 ZIP 后完整解压到任意文件夹，双击其中的 `米家桌面 · 流光.exe` 直接运行 |
 | **源代码** | `MiHomeGlass-1.0.0-Source.zip` | 对应源码，按 GPL-3.0-or-later 提供，可用于构建与审计 |
 | **校验文件** | `SHA256SUMS.txt` | 下载后核对文件完整性 |
 
-从 [GitHub Releases](https://github.com/lyhxx/mijia-glass-pc/releases/latest) 下载最新版本；也可以直接打开本地 `release/` 目录中的对应文件：[安装版](release/MiHomeGlass-1.0.0-Setup.exe)、[便携版](release/MiHomeGlass-1.0.0-Portable.exe)、[对应源代码](release/MiHomeGlass-1.0.0-Source.zip)、[SHA256 校验值](release/SHA256SUMS.txt)。
+从 [GitHub Releases](https://github.com/lyhxx/mijia-glass-pc/releases/latest) 下载最新版本；也可以直接打开本地 `release/` 目录中的对应文件：[安装版](release/MiHomeGlass-1.0.0-Setup.exe)、[绿色解压版](release/MiHomeGlass-1.0.0-Green.zip)、[对应源代码](release/MiHomeGlass-1.0.0-Source.zip)、[SHA256 校验值](release/SHA256SUMS.txt)。
 
 - 软件版本号显示在**窗口左上角**和**设置 → 关于**中。
 - 当前版本**未进行代码签名**。如果 Windows SmartScreen 弹出提醒，请先对照 `SHA256SUMS.txt` 核对文件，再选择「更多信息 → 仍要运行」。
-- 更新方式：下载新版本。安装版可以直接覆盖安装；便携版替换旧的 exe 即可（用户数据与登录状态会保留）。
+- 更新方式：下载新版本。安装版可以直接覆盖安装；绿色版把新 ZIP 解压到新文件夹后替换使用即可（用户数据与登录状态会保留）。
 
 ## 功能一览
 
@@ -84,7 +84,7 @@
 ### 安装或启动
 
 1. 下载 `MiHomeGlass-1.0.0-Setup.exe`，按向导选择安装目录；安装完成后从桌面或开始菜单启动「米家桌面 · 流光」。
-2. 或者直接双击 `MiHomeGlass-1.0.0-Portable.exe`，无需安装。
+2. 或者下载 `MiHomeGlass-1.0.0-Green.zip`，**完整解压到任意文件夹**后，双击文件夹里的 `米家桌面 · 流光.exe`，无需安装。请不要在压缩包预览窗口里直接运行。
 3. 首次打开会看到连接页，可以：
    - 点 **进入演示空间**：不需要账号，不联网，也不读取真实设备；演示数据只存在于本次运行中。
    - 点 **用米家 App 扫码连接**：打开手机米家 App，点右上角「扫一扫」，扫描窗口中的二维码并确认；成功后会自动同步你的家庭、设备和手动场景。
@@ -134,11 +134,11 @@
 
 ### Windows 提示「已保护你的电脑」
 
-当前安装版和便携版没有购买代码签名证书，SmartScreen 会对新发布的应用给出提示。请核对下载文件与发布页 `SHA256SUMS.txt` 的校验值，确认一致后点击「更多信息 → 仍要运行」。
+当前安装版和绿色解压版没有购买代码签名证书，SmartScreen 会对新发布的应用给出提示。请核对下载文件与发布页 `SHA256SUMS.txt` 的校验值，确认一致后点击「更多信息 → 仍要运行」。
 
 ### 如何开机自动启动？
 
-打开「设置 → 外观与体验 → 开机自动启动」。安装版会随 Windows 登录自动打开；便携版也可以开启，但请保持文件位置不变。
+打开「设置 → 外观与体验 → 开机自动启动」。安装版会随 Windows 登录自动打开；绿色版也可以开启，但请保持解压目录的位置不变。
 
 ### 卸载后我的数据在哪里？
 
@@ -146,7 +146,7 @@
 
 ### 支持哪些系统？
 
-目前提供 Windows 10 / 11 x64 的安装版与便携版，暂未提供 macOS 或 Linux 版本。
+目前提供 Windows 10 / 11 x64 的安装版与绿色解压版，暂未提供 macOS 或 Linux 版本。
 
 ## 数据与隐私
 
