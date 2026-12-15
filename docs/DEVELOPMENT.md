@@ -145,7 +145,7 @@ npm run dist:portable    # release\MiHomeGlass-<version>-Portable.exe
 npm run checksums
 ```
 
-`npm run dist` 流程：`npm run build` → `npm run build:server` → `electron-builder --win`（同时构建 `nsis` 与 `portable` 两个 x64 目标）→ `node scripts/checksums.mjs`。
+`npm run dist` 流程：`npm run build` → `npm run build:server` → `npm run setup:electron` → `electron-builder --win --publish never`（同时构建 `nsis` 与 `portable` 两个 x64 目标）→ `node scripts/checksums.mjs`。`--publish never` 用来关闭 electron-builder 在标签构建时的隐式发布，GitHub Release 由后续的 `softprops/action-gh-release` 步骤统一负责。
 
 | 文件 | 说明 |
 | --- | --- |
