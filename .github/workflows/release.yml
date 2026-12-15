@@ -69,11 +69,21 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
 
+      - name: Create corresponding source archive
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release | Out-Null
+          git archive --format=zip --prefix="MiHomeGlass-${{ steps.version.outputs.version }}/" -o "release/MiHomeGlass-${{ steps.version.outputs.version }}-Source.zip" HEAD
+          npm run checksums
+
       - name: Show release assets and checksums
         shell: pwsh
         run: |
           Get-ChildItem release | Select-Object Name, Length
           Get-Content release\SHA256SUMS.txt
+
+      - name: Generate release notes from CHANGELOG
+        run: npm run release:notes
 
       - name: Upload workflow artifacts
         uses: actions/upload-artifact@v4
@@ -82,6 +92,7 @@ jobs:
           path: |
             release/MiHomeGlass-${{ steps.version.outputs.version }}-Setup.exe
             release/MiHomeGlass-${{ steps.version.outputs.version }}-Portable.exe
+            release/MiHomeGlass-${{ steps.version.outputs.version }}-Source.zip
             release/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
@@ -92,24 +103,12 @@ jobs:
           tag_name: v${{ steps.version.outputs.version }}
           target_commitish: ${{ github.sha }}
           name: 米家桌面 · 流光 v${{ steps.version.outputs.version }}
-          body: |
-            ## 米家桌面 · 流光 v${{ steps.version.outputs.version }}
-
-            Windows x64 下载：
-
-            | 文件 | 说明 |
-            | --- | --- |
-            | `MiHomeGlass-${{ steps.version.outputs.version }}-Setup.exe` | 安装版（NSIS，可选安装目录，创建快捷方式） |
-            | `MiHomeGlass-${{ steps.version.outputs.version }}-Portable.exe` | 便携版（单文件 exe，无需安装） |
-            | `SHA256SUMS.txt` | 发布文件的 SHA-256 校验值 |
-
-            首次打开可在连接页选择「进入演示空间」体验全部界面与设备控制；真实米家账号请在能访问 `account.xiaomi.com` 的网络中扫码连接。
-
-            > 这是独立开发的非官方第三方客户端，与小米公司没有隶属关系。当前构建未进行代码签名，Windows SmartScreen 可能会提示，请核对 SHA-256 后选择「仍要运行」。
+          body_path: .release-notes.md
           files: |
             release/MiHomeGlass-${{ steps.version.outputs.version }}-Setup.exe
             release/MiHomeGlass-${{ steps.version.outputs.version }}-Portable.exe
+            release/MiHomeGlass-${{ steps.version.outputs.version }}-Source.zip
             release/SHA256SUMS.txt
           fail_on_unmatched_files: true
           prerelease: ${{ contains(steps.version.outputs.version, '-') }}
-          generate_release_notes: true
+          generate_release_notes: false

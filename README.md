@@ -9,7 +9,7 @@
 
   Windows 10 / 11 x64 · 当前版本 **v1.0.0**
 
-  [![Release](https://github.com/lyhxx/mijia-glass-pc/actions/workflows/release.yml/badge.svg)](https://github.com/lyhxx/mijia-glass-pc/actions/workflows/release.yml) [![GitHub release](https://img.shields.io/github/v/release/lyhxx/mijia-glass-pc?label=release)](https://github.com/lyhxx/mijia-glass-pc/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-2f8d75.svg)](LICENSE)
+  [![CI](https://github.com/lyhxx/mijia-glass-pc/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lyhxx/mijia-glass-pc/actions/workflows/ci.yml) [![Release Windows](https://github.com/lyhxx/mijia-glass-pc/actions/workflows/release.yml/badge.svg)](https://github.com/lyhxx/mijia-glass-pc/actions/workflows/release.yml) [![Version](https://img.shields.io/github/package-json/v/lyhxx/mijia-glass-pc?label=version&color=2f8d75)](https://github.com/lyhxx/mijia-glass-pc/releases) [![Latest release](https://img.shields.io/github/v/release/lyhxx/mijia-glass-pc?label=release)](https://github.com/lyhxx/mijia-glass-pc/releases) [![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-2f8d75.svg)](LICENSE) [![](https://img.shields.io/badge/powered_by-dsh-4D6BFE?style=flat-square&logo=deepseek&logoColor=white)](https://github.com/deepseek-ai/deepseek-harness)
 
   [版本与下载](#版本与下载) · [功能](#功能一览) · [界面预览](#界面预览) · [使用指南](#使用指南) · [常见问题](#常见问题) · [开发文档](docs/DEVELOPMENT.md)
 
@@ -26,10 +26,10 @@
 - **概览**：随日期与时段变化的问候、会呼吸的居家光景插画、室内温湿度、常用设备与快捷场景。
 - **设备**：按房间浏览、搜索设备，点开任意设备即可调节灯光亮度与色温、空调温度 / 模式 / 风速、窗帘开合、加湿器湿度、音箱音量等。
 - **场景**：一键执行米家 App 里的手动场景，灯光、空调与窗帘会一起回应。
-- **能耗**：演示空间里有完整的周用电看板；真实账号暂未接入能耗统计时，会清楚地告诉你。
+- **用电与历史**：演示空间里的计量插座与开关会显示当前功率、近 7 天每天的用电量与七日合计；真实账号按已核对型号读取米家云端统计（目前米家智能插座3 已核对并按 0.01 kWh/格换算），不猜测、不补造数据。支持历史统计的温湿度计会显示过去 24 小时曲线，否则只显示当前读数并说明原因。
 - **设置**：晨光 / 暮色双主题、环境光动效、自动同步、开机自启动、扫码登录与退出。
 
-不想连接账号？点「进入演示空间」即可体验一套准备了 2 个家庭、19 台设备、7 个场景的完整演示公寓，所有操作都会得到即时反馈。
+不想连接账号？点「进入演示空间」即可体验一套准备了 2 个家庭、20 台设备、7 个场景的完整演示公寓，所有操作都会得到即时反馈。
 
 ## 版本与下载
 
@@ -39,9 +39,10 @@
 | --- | --- | --- |
 | **安装版** | `MiHomeGlass-1.0.0-Setup.exe` | 希望像普通软件一样安装、从桌面或开始菜单启动、在「应用和功能」里卸载 |
 | **便携版** | `MiHomeGlass-1.0.0-Portable.exe` | 希望免安装、放进 U 盘或任意文件夹直接运行；首次启动会稍慢几秒 |
+| **源代码** | `MiHomeGlass-1.0.0-Source.zip` | 对应源码，按 GPL-3.0-or-later 提供，可用于构建与审计 |
 | **校验文件** | `SHA256SUMS.txt` | 下载后核对文件完整性 |
 
-从 [GitHub Releases](https://github.com/lyhxx/mijia-glass-pc/releases/latest) 下载最新版本；也可以直接打开本地 `release/` 目录中的对应文件：[安装版](release/MiHomeGlass-1.0.0-Setup.exe)、[便携版](release/MiHomeGlass-1.0.0-Portable.exe)、[SHA256 校验值](release/SHA256SUMS.txt)。
+从 [GitHub Releases](https://github.com/lyhxx/mijia-glass-pc/releases/latest) 下载最新版本；也可以直接打开本地 `release/` 目录中的对应文件：[安装版](release/MiHomeGlass-1.0.0-Setup.exe)、[便携版](release/MiHomeGlass-1.0.0-Portable.exe)、[对应源代码](release/MiHomeGlass-1.0.0-Source.zip)、[SHA256 校验值](release/SHA256SUMS.txt)。
 
 - 软件版本号显示在**窗口左上角**和**设置 → 关于**中。
 - 当前版本**未进行代码签名**。如果 Windows SmartScreen 弹出提醒，请先对照 `SHA256SUMS.txt` 核对文件，再选择「更多信息 → 仍要运行」。
@@ -55,7 +56,8 @@
 | 家庭 | 自动读取家庭与房间，在左侧切换不同家庭；每个家庭有独立的设备与场景数量 |
 | 设备 | 按房间筛选、搜索名称或型号、仅看在线；收藏常用设备；查看和控制灯光、空调、窗帘、净化器、加湿器、风扇、开关插座、音箱、摄像头、扫地机器人等 |
 | 场景 | 晨起、归家、观影、专注、入睡、离家等场景卡片，一键执行并看到设备联动；真实场景来自米家 App 的「手动场景」 |
-| 能耗 | 演示空间提供周用电总量、变化趋势、日均与高峰、7 日柱状图、设备用电构成和文字洞察 |
+| 能耗 | 演示空间提供全屋周用电总量、变化趋势、日均与高峰、7 日柱状图、设备用电构成和文字洞察 |
+| 用电与历史 | 带计量能力的插座与开关可看当前功率和云端用电记录（近 7 天每日数值与合计，演示空间另含累计电量）；支持历史统计的温湿度计可看过去 24 小时温度、湿度曲线（最低 / 平均 / 最高）；不支持或未核对的数据不展示并如实说明 |
 | 外观 | 晨光 / 暮色双主题、动态环境光、离线可用的中文字体与细腻的玻璃动效；支持系统「减少动态效果」设置 |
 | 桌面体验 | 无边框窗口与自绘标题栏、最小化 / 最大化 / 关闭、开机自启动、自动后台同步、通知与操作结果提示 |
 
@@ -73,9 +75,9 @@
 | --- | --- |
 | ![能耗](docs/screenshots/energy.webp) | ![设置](docs/screenshots/settings.webp) |
 
-| 暮色主题 | 空调控制 |
+| 暮色主题 | 温湿度历史 |
 | --- | --- |
-| ![暮色主题概览](docs/screenshots/overview-dark.webp) | ![空调控制](docs/screenshots/ac-dialog.webp) |
+| ![暮色主题概览](docs/screenshots/overview-dark.webp) | ![温湿度历史](docs/screenshots/sensor-dialog.webp) |
 
 ## 使用指南
 
@@ -116,11 +118,19 @@
 
 ### 为什么有些真实设备只能看，不能控制？
 
-能否调节取决于米家为这个型号公开的能力：有些设备只提供状态读数（如温湿度计、摄像头），有些设备的可调项没有被客户端识别。对于只读或暂时无法识别的设备，应用会如实显示状态或给出说明，不会伪造开关。
+能否调节取决于米家为这个型号公开的能力：有些设备只提供状态读数（如温湿度计、摄像头），有些设备的可调项没有被客户端识别。对于只读或暂时无法识别的设备，应用会如实显示状态或给出说明，不会伪造开关。温湿度历史与用电记录同样取决于型号是否支持，详情页会展示可读取的数据或解释为什么暂时没有。
 
 ### 为什么真实账号的「能耗」看板没有数据？
 
-当前版本优先把设备与场景控制做稳，还没有为真实账号接入能耗统计；页面会显示空状态说明。演示空间里有完整的能耗看板可以预览。
+全屋用电汇总还没有接入米家账号；页面会显示空状态说明。单台设备的历史只在确认了统计口径后展示：目前真实账号下已验证米家智能插座3 的日用电统计（原始值 × 0.01 kWh），详情页会显示近 7 天柱状图与合计；米家智能温湿度计3 mini 实测没有返回历史统计，页面只显示当前温湿度并说明原因。演示空间可以预览完整效果。
+
+### 为什么有些插座或开关看不到用电量？
+
+只有带计量模块的插座/开关才会提供用电记录。演示空间里的「书房智能插座」和「玄关墙壁开关」带有完整的演示数据；真实设备能否查看取决于具体型号是否提供功率读数，以及米家是否为它开放历史统计。真实用电记录只在型号的统计口径核对后按正确倍率换算展示（例如米家智能插座3 的云端日统计原始值要乘 0.01）；未经核对的型号不会把原始数字直接当作度数，详情页会说明原因。
+
+### 为什么有些原本是英文的设备名变成中文了？
+
+对于已知型号的米家官方英文产品名，应用会显示对应的中文产品名，并保留名称末尾的编号（例如多只温湿度计）；你自己设置的中文或英文名称不会被翻译。名称只在本地显示，不会改动米家账号里的设备名。
 
 ### Windows 提示「已保护你的电脑」
 
@@ -149,7 +159,7 @@
 
 - 真实模式依赖米家账号与网络环境。当前版本的构建环境无法访问小米账号域名，因此**真实账号扫码与真实设备控制尚未完成实机验证**；演示空间、界面交互和自动化测试已通过。
 - 真实账号的设备可调项以米家实际返回的能力为准，部分型号可能只读或暂不支持；设备新增、重命名和场景编排仍需在米家 App 中完成。
-- 真实账号的能耗看板尚未接入。
+- 全屋能耗看板目前仍是演示数据。真实账号已验证米家智能插座3 的日用电统计换算（0.01 kWh/格）；米家智能温湿度计3 mini 的统计接口没有返回历史数据，因此只显示当前读数。其他型号尚未核对统计口径前不会展示历史用电量，以免显示错误数值。
 - 当前版本未签名，且需要 Windows 10 / 11 x64。
 
 ## 参与开发
@@ -163,8 +173,12 @@
 ## 致谢与许可
 
 - 界面玻璃组件：[Liquid Glass UI](https://liquidglass.onemorethink.dev/docs)（MIT）
-- 米家接口：[mijiaAPI](https://mijia-api.do1e.com/guide/introduction)（GPL-3.0）
+- 米家接口：[mijiaAPI](https://mijia-api.do1e.com/guide/introduction)（GPL-3.0-or-later）
 - 字体：Fraunces、Figtree、Noto Serif SC、Noto Sans SC（SIL OFL 1.1）
 - 图标：[Hugeicons](https://hugeicons.com/)
 
-本项目原创代码以 MIT 许可证发布；第三方组件与依赖的许可证见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+本项目**整体以 GNU General Public License v3.0 or later（GPL-3.0-or-later）许可证发布**，Copyright (C) 2026 lyhxx。你可以自由运行、研究、修改和再分发；分发本程序或修改版时，须按 GPL 的要求保留声明并提供完整对应源代码。
+
+- 完整许可文本：[LICENSE](LICENSE) · 版权与保证声明：[NOTICE](NOTICE)
+- 对应源代码：每个版本对应本仓库的 `v<version>` 标签，GitHub Release 中也会附带 `MiHomeGlass-<version>-Source.zip`。
+- 第三方组件（Liquid Glass UI 等 MIT 许可、字体 OFL、`mijiaAPI` GPL-3.0-or-later）的声明见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。

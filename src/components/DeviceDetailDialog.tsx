@@ -6,6 +6,7 @@ import { CATEGORY_META, stateNumber } from '@/lib/deviceMeta'
 import { useApp } from '@/store/AppStore'
 import type { Device } from '@/types'
 import { DeviceControls } from './DeviceControls'
+import { DeviceInsightPanel } from './DeviceInsight'
 
 interface ReadingItem { label: string; value: string; unit: string }
 
@@ -16,16 +17,18 @@ function collectReadings(device: Device): ReadingItem[] {
   const pm25 = stateNumber(device, 'pm25')
   const battery = stateNumber(device, 'battery')
   const powerW = stateNumber(device, 'powerW')
+  const energyKwh = stateNumber(device, 'energyKwh')
   if (temperature !== null) items.push({ label: '室内温度', value: temperature.toFixed(1), unit: '°C' })
-  if (humidity !== null) items.push({ label: pm25 !== null || ['purifier', 'humidifier', 'sensor'].includes(device.category) ? '湿度' : '湿度', value: String(Math.round(humidity)), unit: '%' })
+  if (humidity !== null) items.push({ label: device.category === 'humidifier' ? '目标湿度' : '相对湿度', value: String(Math.round(humidity)), unit: '%' })
   if (pm25 !== null) items.push({ label: 'PM2.5', value: String(Math.round(pm25)), unit: 'μg/m³' })
-  if (battery !== null) items.push({ label: '电量', value: String(Math.round(battery)), unit: '%' })
-  if (powerW !== null) items.push({ label: '实时功率', value: String(Math.round(powerW)), unit: 'W' })
+  if (battery !== null) items.push({ label: '设备电量', value: String(Math.round(battery)), unit: '%' })
+  if (powerW !== null) items.push({ label: '当前功率', value: String(Math.round(device.state.power === false ? 0 : powerW)), unit: 'W' })
+  if (energyKwh !== null) items.push({ label: '累计电量', value: energyKwh.toFixed(1), unit: 'kWh' })
   return items
 }
 
 export function DeviceDetailDialog() {
-  const { selectedDevice, closeDevice, favoriteIds, toggleFavorite, theme } = useApp()
+  const { selectedDevice, closeDevice, favoriteIds, toggleFavorite, theme, snapshot } = useApp()
   const remembered = useRef<Device | null>(null)
   if (selectedDevice) remembered.current = selectedDevice
   const device = selectedDevice ?? remembered.current
@@ -33,12 +36,14 @@ export function DeviceDetailDialog() {
 
   const meta = CATEGORY_META[device.category] ?? CATEGORY_META.other
   const favorite = favoriteIds.includes(device.id)
+  const canControl = device.capabilities.some((capability) => capability.writable)
+  const toolbarNote = !device.online ? '设备离线，稍后会自动同步' : canControl ? '调节会立即同步到米家' : '状态读数会随同步自动更新'
   const readings = collectReadings(device)
   const stageStyle = { '--accent': meta.accent, '--soft': meta.soft, '--deep': meta.deep, '--tint': meta.tint } as CSSProperties
 
   return (
     <GlassDialog open={Boolean(selectedDevice)} onOpenChange={(open) => { if (!open) closeDevice() }}>
-      <GlassDialogContent className="w-[min(64rem,calc(100vw-3rem))]! max-w-none! gap-0! overflow-hidden! rounded-[36px]! p-0!" data-testid="device-dialog">
+      <GlassDialogContent dim={theme === 'dark' ? 0.62 : 0.46} tint={theme === 'dark' ? 0.95 : 0.965} blur={26} className="w-[min(66rem,calc(100vw-3rem))]! max-w-none! gap-0! overflow-hidden! rounded-[36px]! p-0!" data-testid="device-dialog">
         <div className="device-dialog__grid">
           <div className="device-dialog__stage" style={stageStyle}>
             <div className="device-dialog__stage-aura" aria-hidden="true" />
@@ -64,7 +69,7 @@ export function DeviceDetailDialog() {
             <div className="device-dialog__title-wrap">
               <GlassDialogTitle className="device-dialog__title">{device.name}</GlassDialogTitle>
               <GlassDialogDescription className="device-dialog__desc">
-                {device.roomName} · {meta.label} · {device.model || '米家设备'}{device.shared ? ' · 共享设备' : ''}
+                {device.roomName} · {meta.label}{device.shared ? ' · 共享设备' : ''}
               </GlassDialogDescription>
             </div>
           </div>
@@ -72,8 +77,8 @@ export function DeviceDetailDialog() {
           <div className="device-dialog__panel">
             <div className="device-dialog__toolbar">
               <div>
-                <span className="eyebrow">设备控制</span>
-                <p className="device-dialog__toolbar-note">调节会立即同步到米家</p>
+                <span className="eyebrow">{canControl ? '设备控制' : '设备详情'}</span>
+                <p className="device-dialog__toolbar-note">{toolbarNote}</p>
               </div>
               <div className="flex items-center gap-1.5">
                 <button type="button" className="icon-button" aria-label={favorite ? '取消常用' : '设为常用'} aria-pressed={favorite} onClick={() => toggleFavorite(device.id)}>
@@ -98,9 +103,10 @@ export function DeviceDetailDialog() {
 
             <div className="device-dialog__controls scroll-thin">
               <DeviceControls device={device} />
+              <DeviceInsightPanel device={device} />
             </div>
             <div className="device-dialog__foot">
-              <span className="truncate">设备 ID · {device.id}</span>
+              <span className="truncate">{device.online ? (snapshot?.mode === 'demo' ? '演示数据 · 随操作变化' : '已同步最新状态') : '设备离线'}</span>
               <span>{theme === 'dark' ? '暮色模式' : '晨光模式'} · 控制即时生效</span>
             </div>
           </div>

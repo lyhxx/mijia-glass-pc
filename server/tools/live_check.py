@@ -134,7 +134,7 @@ def main(argv: list[str] | None = None) -> int:
         snapshot = entered.get("snapshot", {})
         print("demo summary:", snapshot.get("summary"))
         expect(code == 200 and entered.get("status", {}).get("mode") == "demo", "POST /api/demo/enter")
-        expect(snapshot.get("summary") == {"deviceCount": 19, "onlineCount": 18, "roomCount": 10, "sceneCount": 7}, "demo summary counts")
+        expect(snapshot.get("summary") == {"deviceCount": 20, "onlineCount": 19, "roomCount": 10, "sceneCount": 7}, "demo summary counts")
 
         code, _, raw = client.call("GET", "/api/snapshot")
         again = json.loads(raw)

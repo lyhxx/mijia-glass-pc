@@ -17,7 +17,7 @@ export function EnergyPage() {
     return (
       <div className="page energy-page" data-testid="page-energy">
         <PageHeader
-          eyebrow="能耗 · ENERGY"
+          eyebrow="能耗"
           title={<>看见每一度电的<span className="greet-name">去向</span></>}
           subtitle="把看不见的用电，变成可以读懂的日常。"
         />
@@ -58,7 +58,7 @@ export function EnergyPage() {
   return (
     <div className="page energy-page" data-testid="page-energy">
       <PageHeader
-        eyebrow="能耗 · ENERGY"
+        eyebrow="能耗"
         title={<>看见每一度电的<span className="greet-name">去向</span></>}
         subtitle="不是冷冰冰的数字，而是这个家生活节奏的另一种写法。"
         actions={
@@ -72,7 +72,7 @@ export function EnergyPage() {
         <section className="energy-total rise" style={{ '--enter-delay': '70ms' } as CSSProperties} aria-label="本周用电概览">
           <div className="energy-total__glow" aria-hidden="true" />
           <div className="energy-total__top">
-            <span className="eyebrow">本周用电 · THIS WEEK</span>
+            <span className="eyebrow">本周用电</span>
             {isDemo ? <span className="chip chip--soft">演示数据</span> : null}
           </div>
           <div className="energy-total__figure"><b className="num">{formatKwh(total)}</b><span>{energy.unit}</span></div>
@@ -84,7 +84,7 @@ export function EnergyPage() {
           </div>
           <div className="energy-total__foot">
             <span><i /> 数据随家中的每一次开关而变化</span>
-            <span className="latin-italic">small choices, softer living</span>
+            <span className="latin-italic">把每一度电，用在喜欢的生活里。</span>
           </div>
         </section>
 
@@ -109,7 +109,7 @@ export function EnergyPage() {
           <div className="energy-panel-head">
             <div>
               <div className="eyebrow">每天的节奏</div>
-              <h2 id="energy-chart-title" className="section-title display-serif">一周用电 <span className="latin-italic">rhythm</span></h2>
+              <h2 id="energy-chart-title" className="section-title display-serif">一周用电 <span className="section-note">日子的起伏</span></h2>
             </div>
             <div className="energy-legend"><i /><span>每日用电量</span><span className="energy-legend__sep" /><i className="is-peak" /><span>高峰日</span></div>
           </div>
@@ -138,7 +138,7 @@ export function EnergyPage() {
             <div className="energy-panel-head">
               <div>
                 <div className="eyebrow">谁在用电</div>
-                <h2 id="energy-breakdown-title" className="section-title display-serif">用电构成 <span className="latin-italic">by device</span></h2>
+                <h2 id="energy-breakdown-title" className="section-title display-serif">用电构成 <span className="section-note">每件电器的分量</span></h2>
               </div>
             </div>
             <div className="breakdown-list">
@@ -160,7 +160,7 @@ export function EnergyPage() {
           </section>
 
           <section className="energy-insight rise" style={{ '--enter-delay': '260ms' } as CSSProperties} aria-label="能耗洞察">
-            <div className="energy-insight__head"><span><HugeiconsIcon icon={SparklesIcon} size={15} /> 流光洞察</span><span className="latin-italic">a softer note</span></div>
+            <div className="energy-insight__head"><span><HugeiconsIcon icon={SparklesIcon} size={15} /> 流光洞察</span><span className="section-note">一点观察</span></div>
             <p>{energy.insight}</p>
             <div className="energy-insight__foot"><HugeiconsIcon icon={Leaf01Icon} size={15} /><span>{isDemo ? '演示能耗数据 · 仅用于界面预览' : energy.insight ? '基于米家能耗统计生成' : ''}</span></div>
           </section>

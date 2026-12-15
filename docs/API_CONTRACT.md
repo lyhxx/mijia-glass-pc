@@ -50,9 +50,22 @@ interface Snapshot {
   summary: { deviceCount: number; onlineCount: number; roomCount: number; sceneCount: number };
   notices: string[];
 }
+interface InsightPoint { label: string; value: number }
+interface EnergyInsight {
+  available: boolean; currentPowerW: number | null; todayKwh: number | null; weekKwh: number | null;
+  totalKwh: number | null; unit: string; daily: EnergyDay[]; message: string | null;
+}
+interface ClimateInsight {
+  available: boolean; current: number | null; unit: string; average: number | null;
+  minimum: number | null; maximum: number | null; points: InsightPoint[]; message: string | null;
+}
+interface DeviceInsight {
+  deviceId: string; generatedAt: string; source: 'demo' | 'mijia' | 'unavailable';
+  energy: EnergyInsight; temperature: ClimateInsight | null; humidity: ClimateInsight | null; message: string | null;
+}
 ```
 
-- `state` 的键：每个 capability 的 key 都应在 state 里有值（在线设备）。此外可使用读数键：`temperature`（℃）、`humidity`（%）、`pm25`（μg/m³）、`battery`（%）、`powerW`（W）。
+- `state` 的键：每个 capability 的 key 都应在 state 里有值（在线设备）。此外可使用读数键：`temperature`（℃）、`humidity`（%）、`pm25`（μg/m³）、`battery`（%）、`powerW`（W，实时功率）、`energyKwh`（kWh，仅演示数据或已确认累计口径时使用；真实快照不再直接映射 `power-consumption` 原始值）。
 - 能力约束：`power` 为 boolean；`brightness` 0–100 %（空调等不需要）；`colorTemp` K；`targetTemp` ℃；`position` 0–100 %；`humidity` 30–80 %；`volume` 0–100；`mode`/`fanSpeed`/`speed` 为 enum，state 值使用 option.value 字符串。
 - `scene.kind` 建议令牌：`morning` `home` `movie` `focus` `sleep` `away` `garden` `automation`。真实场景按名称关键词映射，否则 `automation`。
 
@@ -96,19 +109,30 @@ interface Snapshot {
 ### 9. `POST /api/scenes/{scene_id}/run`
 返回 `{ "ok": true, "message": "场景已执行" }`。未知场景 404 `SCENE_NOT_FOUND`；demo 要改变对应场景涉及的设备状态；real 调 `api.run_scene(scene_id, home_id)`，返回 False 时 502 `SCENE_FAILED`。
 
+### 10. `GET /api/devices/{device_id}/insights`
+返回单台设备的用电与环境历史（`DeviceInsight`）。未知设备 404 `DEVICE_NOT_FOUND`；welcome 409 `NO_ACTIVE_SESSION`。
+
+- **demo**：计量插座与开关返回 `energy.available=true`，包含当前功率、今日 / 本周 / 累计用电和 7 天序列；温湿度计返回 24 小时温度与湿度序列（`points[].label` 为 HH:MM，最后一点等于当前读数）。没有计量/环境能力的设备返回 `available=false` 与中文 `message`，不伪造数据。
+- **real**：`state.powerW` 来自 MIoT 属性 `electric-power`（单位 W）。`power-consumption` / `electric-energy` 的原始值不直接映射为 `energyKwh`，因为不同型号倍率不同（例如 `cuco.plug.v3` 的 `power-consumption` 单位是 0.01 kWh）。温湿度 / PM2.5 读数只接受环境类服务（`environment`、`temperature`、`humidity`、`sensor`、`air-quality` 等），忽略例如插座 `on-off-count` 里的自检温度。
+- **real 用电历史**：只对 `ENERGY_STAT_PROFILES` 中已核对口径的型号调用 `api.get_statistics`。目前收录 `cuco.plug.v3`（米家智能插座3）：`key="11.1"`、`data_type="stat_day_v3"`、原始值 × 0.01 = kWh（近 7 天，按日聚合）。`currentPowerW` 取 `state.powerW`；`todayKwh`/`weekKwh`/`daily[].kwh` 为换算后的 kWh；`totalKwh` 暂为 `null`（未核对的累计属性不展示）。未收录的插座/开关不调用统计、不猜测倍率，返回 `available=false`、`totalKwh=null`（有则保留 `currentPowerW`）并给出中文说明。
+- **real 温湿度历史**：对规格中的环境读数属性调用 `api.get_statistics({did, key: '<siid>.<piid>', data_type: "stat_hour_v3", limit: 24, ...})`；接口未返回数据时 `available=false`，保留 `current` 并在 `message` 说明。若接口返回空、不支持或普通异常，端点仍返回 200；认证失效仍返回 401。
+- 前端在设备详情中展示用电记录（七日合计 + 每日柱状图）与温湿度历史（范围 + 折线图）；当前功率与当前温湿度只在顶部读数区出现一次，不在历史区重复；没有可用历史时只显示说明，不显示“过去 24 小时 / 每小时记录”等误导性图表。
+
 ## 真实模式映射要求
 
 - 家庭：`api.get_homes_list()`；设备：`api.get_devices_list()` + `api.get_shared_devices_list()`（去重，共享设备 homeId="shared"、homeName="共享设备"）。房间归属从 home.roomlist[].dids 反查。未归属设备房间名 "未分配"。
 - 场景：`api.get_scenes_list()`；通过 device 的 `home_id` / scene 的 `home_id` 对齐。
 - 设备分类：优先从 `spec_type` 的 `device:<type>` 段推断，其次 model 关键词，映射到允许的 DeviceCategory，默认 other。
-- 规格：获取 `https://miot-spec.org/miot-spec-v2/instance?type=<spec_type>`，超时 ≤8s，原始结果按 spec_type 缓存到 data-dir 至少 24h；并发抓取应限量。解析 `services[].properties[]`，按属性 type 后缀映射：`on→power`、`brightness→brightness`、`color-temperature→colorTemp`、`target-temperature→targetTemp`、`mode→mode`、`fan-level`/`fan-speed→fanSpeed`、`target-position→position`、`target-humidity→humidity`、`volume→volume`、`speed→speed`。只把 access 含 write 的属性作为可写 capability；value-list 转成 options（value 用字符串化后的原值或稳定令牌），value-range 转 range。读数：`temperature`、`relative-humidity`/`humidity`、`pm2.5-density`/`pm25-density`、`battery-level` 映射为 state 的 temperature/humidity/pm25/battery。
+- 规格：获取 `https://miot-spec.org/miot-spec-v2/instance?type=<spec_type>`，超时 ≤8s，原始结果按 spec_type 缓存到 data-dir 至少 24h；并发抓取应限量。解析 `services[].properties[]`，按属性 type 后缀映射：`on→power`、`brightness→brightness`、`color-temperature→colorTemp`、`target-temperature→targetTemp`、`mode→mode`、`fan-level`/`fan-speed→fanSpeed`、`target-position→position`、`target-humidity→humidity`、`volume→volume`、`speed→speed`。只把 access 含 write 的属性作为可写 capability；value-list 转成 options（value 用字符串化后的原值或稳定令牌），value-range 转 range。读数：`temperature`、`relative-humidity`/`humidity`、`pm2.5-density`/`pm25-density`、`battery-level`、`electric-power` 映射为 state 的 temperature/humidity/pm25/battery/powerW；温湿度 / PM2.5 仅从环境类服务读取。`power-consumption` / `electric-energy` 不再作为通用原始读数映射；真实用电统计走已核对型号的 `ENERGY_STAT_PROFILES`。
+- 设备名称：`localize_device_name(name, model)` 仅对已知型号的米家官方英文产品名做中文映射（`cuco.plug.v3 → 米家智能插座3`、`xiaomi.sensor_ht.mini → 米家智能温湿度计3 mini`、`xiaomi.printer.ricott → 米家口袋照片打印机Pro`），保留末尾编号；中文名或自定义英文名保持原样。
 - 读数：汇总所有可读 capability 属性和读数属性，`api.get_devices_prop` 批量查询（建议每批 ≤50 条），按 (did, siid, piid) 回填。单条失败不阻塞其它字段。
 - 所有 mijaAPI 调用需串行/加锁，避免刷新、控制、登录线程并发写 auth。网络/API 异常转为上述统一错误结构，不把堆栈或凭据返回给前端。
 
 ## 演示数据（建议，前端不硬编码 ID）
 
-- 家庭 1「云栖公寓」：14–16 台设备，房间 客厅 / 主卧 / 书房 / 次卧 / 厨房 / 阳台 / 玄关；至少包括：客厅吊灯（light, power=true, brightness=68, colorTemp=3800, temperature=24.6, humidity=52, pm25=12）、落地阅读灯、客厅空调（AC, targetTemp=24, mode=cool, fanSpeed=auto）、南向纱帘（curtain position=72）、空气净化器（purifier, pm25=12, mode=auto）、主卧床头灯、主卧空调、无雾加湿器（humidity=55, mode=auto）、书房屏幕挂灯、书房智能插座、次卧吸顶灯、厨房温湿度计（sensor，仅读数）、阳台遮光帘、玄关感应灯、小爱音箱（volume=35）、扫拖机器人（vacuum，仅读数 battery=78）。可让 1 台次要传感器离线。
+- 家庭 1「云栖公寓」：17 台设备（16 在线），房间 客厅 / 主卧 / 书房 / 次卧 / 厨房 / 阳台 / 玄关；包括：客厅吊灯（light, power=true, brightness=68, colorTemp=3800, temperature=24.6, humidity=52, pm25=12）、落地阅读灯、客厅空调（AC, targetTemp=24, mode=cool, fanSpeed=auto）、南向纱帘（curtain position=72）、空气净化器（purifier, pm25=12, mode=auto）、主卧床头灯、主卧空调、无雾加湿器（humidity=55, mode=auto）、书房屏幕挂灯、书房智能插座（powerW=86.5, energyKwh=128.6）、次卧吸顶灯（离线）、厨房温湿度计（sensor，仅读数，含 24h 温湿度历史）、阳台遮光帘、玄关感应灯、玄关墙壁开关（switch, powerW=24.8, energyKwh=42.35）、小爱音箱（volume=35）、扫拖机器人（vacuum，仅读数 battery=78）。合计 20 台（17 + 3），19 在线。
 - 家庭 2「湖畔小院」：3 台设备（庭院灯、客厅空调、安防摄像头）。
+- 设备洞察（demo）：计量插座与开关提供 7 天用电序列（各设备当日/本周/累计值见 `demo_data.DEMO_DEVICE_ENERGY`）；温湿度计提供 24 小时温湿度曲线。
 - 场景 7 个：晨起模式(morning)、回家模式(home)、观影模式(movie)、专注模式(focus)、晚安模式(sleep)、离家模式(away)、庭院晚风(garden)。demo 执行场景需改变相关设备状态。
 - 演示账户：`{ "nickname": "林逸", "userId": "demo" }`。
 - 能耗：可用演示统计（如本周 42.8 kWh，前一周 48.6，7 天序列 + 按类别拆分 + 洞察）。真实模式 `available:false`，totalKwh=0，previousKwh=null，daily=[], breakdown=[], insight="接入更多米家电器后，这里会显示能耗趋势。"（前端将显示空状态）。

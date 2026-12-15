@@ -1,13 +1,13 @@
 """演示模式的数据与内存状态机。
 
-两处家庭 / 7 个房间 / 19 台设备（16 + 3）/ 7 个场景 / 一周能耗。
+两处家庭 / 10 个房间 / 20 台设备（17 + 3）/ 7 个场景 / 一周能耗，以及用电与温湿度历史。
 所有控制与场景只改内存，不联网、不写盘；重新进入演示模式会恢复初始状态。
 """
 from __future__ import annotations
 
 import math
 from copy import deepcopy
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from threading import RLock
 from typing import Any
 
@@ -185,7 +185,7 @@ DEMO_DEVICES: list[dict[str, Any]] = [
         "id": "yunqi-study-plug", "name": "书房智能插座", "model": "cuco.plug.cp5pro",
         "category": "outlet", "home_id": "home-yunqi", "room_id": "room-yunqi-study", "online": True,
         "capabilities": [_power()],
-        "state": {"power": True, "powerW": 86.5},
+        "state": {"power": True, "powerW": 86.5, "energyKwh": 128.6},
     },
     # ---- 云栖公寓 · 次卧（离线） ----
     {
@@ -214,6 +214,12 @@ DEMO_DEVICES: list[dict[str, Any]] = [
         "category": "light", "home_id": "home-yunqi", "room_id": "room-yunqi-entry", "online": True,
         "capabilities": [_power(), _brightness()],
         "state": {"power": False, "brightness": 20, "battery": 86},
+    },
+    {
+        "id": "yunqi-entry-switch", "name": "玄关墙壁开关", "model": "lumi.switch.b1nacn02",
+        "category": "switch", "home_id": "home-yunqi", "room_id": "room-yunqi-entry", "online": True,
+        "capabilities": [_power()],
+        "state": {"power": True, "powerW": 24.8, "energyKwh": 42.35},
     },
     # ---- 湖畔小院 ----
     {
@@ -370,6 +376,121 @@ def build_demo_energy(today: date | None = None) -> dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------------------
+# 设备洞察：用电 / 温湿度历史（演示数据，自洽且可复现）
+# ---------------------------------------------------------------------------
+
+# 每台有计量能力的设备：最近 7 天每日用电（kWh，最后一项是今天）＋历史累计读数。
+DEMO_DEVICE_ENERGY: dict[str, dict[str, Any]] = {
+    "yunqi-study-plug": {"profile": [0.42, 0.38, 0.45, 0.51, 0.39, 0.46, 0.49], "totalKwh": 128.6},
+    "yunqi-entry-switch": {"profile": [0.22, 0.20, 0.25, 0.27, 0.21, 0.24, 0.29], "totalKwh": 42.35},
+}
+
+# 24 小时温湿度变化（最后一项为 0，确保序列终点等于当前读数）。
+DEMO_TEMP_OFFSETS = [-1.8, -2.0, -2.2, -2.5, -2.3, -2.0, -1.6, -1.2, -0.9, -0.6, -0.3, 0.1,
+                     0.4, 0.7, 0.9, 1.0, 0.8, 0.6, 0.4, 0.2, 0.0, -0.2, -0.1, 0.0]
+DEMO_HUMIDITY_OFFSETS = [8, 7, 6, 5, 4, 3, 2, 1, 0, -1, -2, -3, -2, -1, 0, 1, 2, 3, 4, 5, 4, 3, 2, 0]
+
+
+def _demo_energy_daily(profile: list[float], today: date | None = None) -> list[dict[str, Any]]:
+    today = today or date.today()
+    start = today - timedelta(days=len(profile) - 1)
+    return [
+        {
+            "label": WEEKDAY_LABELS[(start + timedelta(days=index)).weekday()],
+            "date": (start + timedelta(days=index)).isoformat(),
+            "kwh": kwh,
+        }
+        for index, kwh in enumerate(profile)
+    ]
+
+
+def build_demo_energy_insight(device: dict[str, Any], today: date | None = None) -> dict[str, Any]:
+    state = device.get("state", {})
+    raw_power = state.get("powerW")
+    current_power = None
+    if isinstance(raw_power, (int, float)) and not isinstance(raw_power, bool):
+        current_power = 0.0 if state.get("power") is False else float(raw_power)
+    raw_total = state.get("energyKwh")
+    total = float(raw_total) if isinstance(raw_total, (int, float)) and not isinstance(raw_total, bool) else None
+    config = DEMO_DEVICE_ENERGY.get(str(device.get("id") or ""))
+    if config is None:
+        return {
+            "available": False,
+            "currentPowerW": current_power,
+            "todayKwh": None,
+            "weekKwh": None,
+            "totalKwh": total,
+            "unit": "kWh",
+            "daily": [],
+            "message": "这台设备没有计量模块或计量数据暂不可用；支持计量的插座和开关会在这里显示用电记录。",
+        }
+    daily = _demo_energy_daily(list(config["profile"]), today)
+    return {
+        "available": True,
+        "currentPowerW": current_power,
+        "todayKwh": daily[-1]["kwh"] if daily else None,
+        "weekKwh": round(sum(item["kwh"] for item in daily), 2),
+        "totalKwh": config["totalKwh"],
+        "unit": "kWh",
+        "daily": daily,
+        "message": None,
+    }
+
+
+def _demo_series(current: float, offsets: list[float], labels: list[str], decimals: int = 0) -> list[dict[str, Any]]:
+    points = []
+    for label, offset in zip(labels, offsets):
+        value = round(current + offset, decimals) if decimals else int(round(current + offset))
+        points.append({"label": label, "value": value})
+    return points
+
+
+def build_demo_climate_insights(device: dict[str, Any], now: datetime | None = None) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    if device.get("category") != "sensor":
+        return None, None
+    state = device.get("state", {})
+    now = now or datetime.now()
+    end = now.replace(minute=0, second=0, microsecond=0)
+    start = end - timedelta(hours=23)
+    labels = [(start + timedelta(hours=index)).strftime("%H:%M") for index in range(24)]
+    result: list[dict[str, Any] | None] = []
+    for state_key, offsets, unit, decimals in (
+        ("temperature", DEMO_TEMP_OFFSETS, "°C", 1),
+        ("humidity", DEMO_HUMIDITY_OFFSETS, "%", 0),
+    ):
+        current = state.get(state_key)
+        if not isinstance(current, (int, float)) or isinstance(current, bool):
+            result.append(None)
+            continue
+        points = _demo_series(float(current), offsets, labels, decimals)
+        values = [float(point["value"]) for point in points]
+        result.append({
+            "available": True,
+            "current": current,
+            "unit": unit,
+            "average": round(sum(values) / len(values), 1 if decimals else 0),
+            "minimum": min(values),
+            "maximum": max(values),
+            "points": points,
+            "message": None,
+        })
+    return result[0], result[1]
+
+
+def build_demo_device_insight(device: dict[str, Any], now: datetime | None = None) -> dict[str, Any]:
+    temperature, humidity = build_demo_climate_insights(device, now)
+    return {
+        "deviceId": device["id"],
+        "generatedAt": utc_now_iso(),
+        "source": "demo",
+        "energy": build_demo_energy_insight(device),
+        "temperature": temperature,
+        "humidity": humidity,
+        "message": None,
+    }
+
+
 class DemoStore:
     """演示模式的内存状态机（线程安全）。"""
 
@@ -451,6 +572,13 @@ class DemoStore:
                 },
                 "notices": [],
             }
+
+    def device_insight(self, device_id: str) -> dict[str, Any]:
+        with self._lock:
+            device = self._device_by_id.get(device_id)
+            if device is None:
+                raise device_not_found()
+            return build_demo_device_insight(device)
 
     # ---- 控制 ----
     def control(self, device_id: str, capability: str, value: Any) -> tuple[dict[str, Any], str]:

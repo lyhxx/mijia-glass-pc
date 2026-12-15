@@ -1,4 +1,4 @@
-import type { ControlResult, DemoEnterResponse, QrPoll, QrSession, SceneRunResult, Snapshot, StatusResponse } from '@/types'
+import type { ControlResult, DemoEnterResponse, DeviceInsight, QrPoll, QrSession, SceneRunResult, Snapshot, StatusResponse } from '@/types'
 
 const desktopBase = typeof window !== 'undefined' ? window.mijiaDesktop?.apiBase : ''
 export const API_BASE = (desktopBase || import.meta.env.VITE_API_BASE || '').replace(/\/$/, '')
@@ -51,6 +51,7 @@ export const api = {
       method: 'POST', body: JSON.stringify({ capability, value }),
     }),
   runScene: (sceneId: string) => request<SceneRunResult>('/api/scenes/' + encodeURIComponent(sceneId) + '/run', { method: 'POST', body: '{}' }),
+  insights: (deviceId: string) => request<DeviceInsight>('/api/devices/' + encodeURIComponent(deviceId) + '/insights'),
 }
 
 export function errorMessage(error: unknown): string {

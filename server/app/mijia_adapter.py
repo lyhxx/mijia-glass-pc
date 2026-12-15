@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -37,7 +38,18 @@ READOUT_TYPE_MAP: dict[str, str] = {
     "pm2.5-density": "pm25",
     "pm25-density": "pm25",
     "battery-level": "battery",
+    "electric-power": "powerW",
+    # 不直接把 power-consumption / electric-energy 原值映射成 kWh：
+    # 不同型号的原始倍率差异很大（例如 cuco.plug.v3 是 0.01 kWh/格），
+    # 只有经过核对的型号才能通过 get_statistics 换算后展示用电量。
 }
+
+# 温湿度 / PM2.5 读数只接受环境类服务。有些插座会在 on-off-count 服务里
+# 暴露一个名为 temperature 的设备自检温度，不能当作室内温度展示。
+ENVIRONMENT_SERVICE_HINTS: tuple[str, ...] = (
+    "environment", "temperature", "humidity", "sensor", "air-quality", "airquality",
+)
+ENVIRONMENT_READOUT_KEYS: frozenset[str] = frozenset({"temperature", "humidity", "pm25"})
 
 MIOT_UNIT_LABELS: dict[str, str] = {
     "percentage": "%",
@@ -395,6 +407,7 @@ def parse_spec(spec: Any) -> ParsedSpec:
         siid = _to_int(service.get("iid"))
         if siid is None:
             continue
+        service_suffix = _type_suffix(service.get("type")).lower()
         properties = service.get("properties")
         if not isinstance(properties, list):
             continue
@@ -425,6 +438,10 @@ def parse_spec(spec: Any) -> ParsedSpec:
                 continue
             readout_key = READOUT_TYPE_MAP.get(suffix)
             if readout_key is not None and readable:
+                if readout_key in ENVIRONMENT_READOUT_KEYS and not any(
+                    hint in service_suffix for hint in ENVIRONMENT_SERVICE_HINTS
+                ):
+                    continue
                 binding = PropBinding(siid=siid, piid=piid, fmt=_normalise_format(prop.get("format")))
                 readout_reads.append(ReadProp(readout_key, binding, True))
 
@@ -478,6 +495,58 @@ def apply_prop_values(parsed: ParsedSpec, did: str, values: dict[tuple[str, int,
     return state
 
 
+def _parse_stat_number(value: Any) -> float | None:
+    """米家统计接口的 value 可能是数字、数字字符串，或形如 "[48.476]" 的数组字符串。
+
+    只做安全的字面量解析，绝不调用 eval；无法解析时返回 None。
+    """
+    import ast
+
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, (int, float)):
+        number = float(value)
+        return number if math.isfinite(number) else None
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        try:
+            parsed: Any = ast.literal_eval(text)
+        except (ValueError, SyntaxError):
+            try:
+                parsed = float(text)
+            except ValueError:
+                return None
+        if isinstance(parsed, (list, tuple)) and parsed:
+            parsed = parsed[0]
+        if isinstance(parsed, bool) or not isinstance(parsed, (int, float)):
+            return None
+        number = float(parsed)
+        return number if math.isfinite(number) else None
+    return None
+
+
+def parse_statistics_entries(raw: Any) -> list[dict[str, Any]]:
+    """把 mijiaAPI.get_statistics() 的返回值规范为按时间升序的 [{time, value}]。
+
+    统计接口仅支持部分设备，且不同型号的 key / data_type 不同；任何异常结构都按空结果处理，
+    由服务层降级为“暂无历史数据”。
+    """
+    if not isinstance(raw, list):
+        return []
+    by_time: dict[int, float] = {}
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        timestamp = _to_int(item.get("time"))
+        number = _parse_stat_number(item.get("value"))
+        if timestamp is None or timestamp <= 0 or number is None:
+            continue
+        by_time[timestamp] = number
+    return [{"time": timestamp, "value": by_time[timestamp]} for timestamp in sorted(by_time)]
+
+
 def raw_value_for_write(capability: dict[str, Any], binding: PropBinding, value: Any) -> Any:
     """把已校验的用户值转成 set_devices_prop 需要的原始类型。"""
     cap_type = capability.get("type")
@@ -507,6 +576,42 @@ def raw_value_for_write(capability: dict[str, Any], binding: PropBinding, value:
 # 组织真实快照的纯函数
 # ---------------------------------------------------------------------------
 
+
+# ---------------------------------------------------------------------------
+# 真实设备名称中文化
+# ---------------------------------------------------------------------------
+
+# 仅翻译「米家官方英文产品名」，用户自定义名称（即使含英文）保持原样。
+# 同一型号有多台时，保留原名称末尾的编号，避免三只温湿度计重名。
+DEVICE_NAME_ZH_BY_MODEL: dict[str, tuple[re.Pattern[str], str]] = {
+    "cuco.plug.v3": (
+        re.compile(r"^Mijia\s+Smart\s+Plug\s+3(?:\s+(\d+))?$", re.IGNORECASE),
+        "米家智能插座3",
+    ),
+    "xiaomi.sensor_ht.mini": (
+        re.compile(r"^Mijia\s+Smart\s+Temperature\s*(?:and\s*)?Humidity\s+Monitor\s+3\s+Mini(?:\s+(\d+))?$", re.IGNORECASE),
+        "米家智能温湿度计3 mini",
+    ),
+    "xiaomi.printer.ricott": (
+        re.compile(r"^Mijia\s+Portable\s+Photo\s+Printer\s+Pro(?:\s+(\d+))?$", re.IGNORECASE),
+        "米家口袋照片打印机Pro",
+    ),
+}
+
+
+def localize_device_name(name: Any, model: Any) -> str:
+    """把已知型号的官方英文产品名转为中文；其它名称只做空白归一化并保留。"""
+    text = " ".join(str(name or "").split())
+    if not text:
+        return ""
+    rule = DEVICE_NAME_ZH_BY_MODEL.get(str(model or "").lower())
+    if rule is not None:
+        pattern, zh_name = rule
+        match = pattern.fullmatch(text)
+        if match:
+            suffix = match.group(1)
+            return f"{zh_name} {suffix}" if suffix else zh_name
+    return text
 
 def build_room_index(homes_raw: list[dict[str, Any]]) -> dict[str, dict[str, str]]:
     """did -> 所属家庭/房间（由 home.roomlist[].dids 反查）。"""

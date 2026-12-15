@@ -304,7 +304,7 @@ def test_enter_demo_cancels_waiting_qr_and_late_success_is_ignored(tmp_path):
         assert client.get("/api/status").json()["mode"] == "demo"
         assert not auth_path.exists()
         snapshot = client.get("/api/snapshot").json()
-        assert snapshot["mode"] == "demo" and snapshot["summary"]["deviceCount"] == 19
+        assert snapshot["mode"] == "demo" and snapshot["summary"]["deviceCount"] == 20
 
 
 def test_qr_get_login_data_failure_returns_QR_FAILED(tmp_path, caplog):

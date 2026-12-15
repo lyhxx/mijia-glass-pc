@@ -25,7 +25,10 @@ from tests.helpers import (
     all_specs,
     auth_payload,
     build_service,
+    make_spec,
+    prop,
     sample_homes,
+    service,
     write_auth,
 )
 
@@ -106,7 +109,7 @@ def test_demo_flag_ignores_auth_and_never_touches_api(tmp_path):
     assert state.available_calls == 0 and state.created == [] and specs.calls == []
     assert state.homes_calls == 0 and len(state.prop_calls) == 0
     snapshot = service.get_snapshot()
-    assert snapshot["mode"] == "demo" and snapshot["summary"]["deviceCount"] == 19
+    assert snapshot["mode"] == "demo" and snapshot["summary"]["deviceCount"] == 20
 
 
 # ---------------------------------------------------------------------------
@@ -740,3 +743,135 @@ def test_concurrent_api_calls_are_serialized_by_service_lock(tmp_path, monkeypat
     assert stats["calls"] == 4
     assert stats["max_active"] == 1, "主 api 调用不得并发（应被服务锁串行化）"
     assert state.homes_calls == 4
+
+
+def test_real_device_insights_use_statistics_and_degrade_gracefully(tmp_path, monkeypatch):
+    from tests.helpers import FakeMijiaAPI
+
+    stat_calls: list[dict] = []
+    now = int(time.time())
+
+    def fake_statistics(self, data):
+        stat_calls.append(dict(data))
+        did, key, data_type = data["did"], data["key"], data["data_type"]
+        if did == "did-sensor-1" and data_type == "stat_hour_v3":
+            if key == "2.7":
+                return [{"time": now - 7200, "value": "[24.2]"}, {"time": now - 3600, "value": "[25.0]"}]
+            if key == "2.8":
+                return [{"time": now - 7200, "value": "[52]"}, {"time": now - 3600, "value": "[55]"}]
+        return []
+
+    monkeypatch.setattr(FakeMijiaAPI, "get_statistics", fake_statistics, raising=False)
+    app, service, state, specs = real_env(tmp_path)
+    with TestClient(app) as client:
+        assert client.get("/api/snapshot").status_code == 200
+        response = client.get("/api/devices/did-sensor-1/insights")
+        assert response.status_code == 200
+        body = response.json()
+        assert body["source"] == "mijia" and body["deviceId"] == "did-sensor-1"
+        # 温湿度历史使用 stat_hour_v3 与规格里的 (siid, piid) 作为 key
+        temp_keys = {(call["data_type"], call["key"]) for call in stat_calls if call["did"] == "did-sensor-1"}
+        assert ("stat_hour_v3", "2.7") in temp_keys and ("stat_hour_v3", "2.8") in temp_keys
+        assert body["temperature"]["available"] is True and len(body["temperature"]["points"]) == 2
+        assert body["temperature"]["points"][-1]["value"] == 25.0 and body["temperature"]["unit"] == "°C"
+        assert body["humidity"]["available"] is True and len(body["humidity"]["points"]) == 2
+        assert body["humidity"]["current"] == 55
+        # 温湿度计没有 power-consumption 规格，不应伪造用电数据
+        assert body["energy"]["available"] is False and body["energy"]["daily"] == []
+        assert body["energy"]["message"]
+
+        # 统计接口异常时仍然返回 200，当前读数与说明保留
+        def broken_statistics(self, data):
+            raise RuntimeError("statistics unavailable")
+
+        monkeypatch.setattr(FakeMijiaAPI, "get_statistics", broken_statistics, raising=False)
+        response = client.get("/api/devices/did-sensor-1/insights")
+        assert response.status_code == 200
+        degraded = response.json()
+        assert degraded["temperature"]["available"] is False
+        assert degraded["temperature"]["points"] == [] and degraded["temperature"]["current"] == 23.4
+        assert degraded["temperature"]["message"]
+        assert degraded["humidity"]["available"] is False
+
+        # 未知设备返回统一的 404 错误结构
+        missing = client.get("/api/devices/no-such-device/insights")
+        assert missing.status_code == 404 and error_code(missing) == "DEVICE_NOT_FOUND"
+
+
+def test_real_plug_uses_verified_energy_scale_and_ignores_raw_energy_or_self_temperature(tmp_path, monkeypatch):
+    from tests.helpers import FakeApiState, FakeMijiaAPI, FakeSpecClient, all_specs
+
+    spec_plug = "urn:miot-spec-v2:device:outlet:0000A002:test-plug:1"
+    plug_spec = make_spec(
+        "outlet",
+        service(2, "switch", [prop(1, "on", "bool", ("read", "write"))]),
+        service(11, "power-consumption", [
+            prop(1, "power-consumption", "uint16", ("read",), **{"value-range": [0, 65535, 1]}),
+            prop(2, "electric-power", "float", ("read",), unit="watt", **{"value-range": [0, 10000, 1]}),
+        ]),
+        # 插座自检温度，不能当作室内温度。
+        service(12, "on-off-count", [prop(2, "temperature", "uint8", ("read",), unit="celsius")]),
+    )
+    state = FakeApiState()
+    for did, name, model in (
+        ("did-plug-1", "Mijia Smart Plug 3", "cuco.plug.v3"),
+        ("did-plug-other", "另外的计量插座", "other.plug.v9"),
+    ):
+        state.devices.append({
+            "did": did, "name": name, "model": model, "spec_type": spec_plug,
+            "home_id": "h1", "isOnline": True,
+        })
+        state.homes[0]["roomlist"][1]["dids"].append(did)
+        state.props.update({
+            (did, 2, 1): True, (did, 11, 1): 1, (did, 11, 2): 2, (did, 12, 2): 38,
+        })
+    specs = dict(all_specs())
+    specs[spec_plug] = plug_spec
+    now = int(time.time())
+    stat_calls: list[dict] = []
+
+    def fake_statistics(self, data):
+        stat_calls.append(dict(data))
+        if data["did"] == "did-plug-1" and data["key"] == "11.1" and data["data_type"] == "stat_day_v3":
+            # cuco.plug.v3 原始统计值要 ×0.01：25→0.25 kWh，7→0.07 kWh。
+            return [
+                {"time": now - 86400, "value": "[25]"},
+                {"time": now - 3600, "value": "[7]"},
+            ]
+        return []
+
+    monkeypatch.setattr(FakeMijiaAPI, "get_statistics", fake_statistics, raising=False)
+    app, _service, _state, _specs = real_env(tmp_path, state=state, specs=FakeSpecClient(specs))
+    with TestClient(app) as client:
+        snapshot = client.get("/api/snapshot").json()
+        devices = by_id(snapshot)
+        plug = devices["did-plug-1"]
+        # 官方英文产品名转为中文；不再把 power-consumption 原始值 1 和自检温度 38 放入 state。
+        assert plug["name"] == "米家智能插座3"
+        assert plug["state"] == {"power": True, "powerW": 2}
+
+        response = client.get("/api/devices/did-plug-1/insights")
+        assert response.status_code == 200
+        body = response.json()
+        energy = body["energy"]
+        assert energy["available"] is True
+        assert energy["currentPowerW"] == 2
+        assert energy["totalKwh"] is None, "未核对的累计口径不展示"
+        assert energy["weekKwh"] == pytest.approx(0.32)
+        assert sum(day["kwh"] for day in energy["daily"]) == pytest.approx(0.32)
+        assert all(day["kwh"] < 1 for day in energy["daily"])
+        assert any(
+            call["did"] == "did-plug-1" and call["key"] == "11.1" and call["data_type"] == "stat_day_v3"
+            for call in stat_calls
+        )
+        # on-off-count 的自检温度不是环境读数，不应返回 temperature / humidity 历史。
+        assert body["temperature"] is None and body["humidity"] is None
+
+        # 未收录型号：不调用统计、不猜倍率，保留当前功率并明确说明。
+        other_response = client.get("/api/devices/did-plug-other/insights")
+        assert other_response.status_code == 200
+        other = other_response.json()["energy"]
+        assert other["available"] is False and other["daily"] == []
+        assert other["currentPowerW"] == 2 and other["totalKwh"] is None
+        assert "尚未核对" in other["message"]
+        assert not any(call["did"] == "did-plug-other" for call in stat_calls)

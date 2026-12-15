@@ -55,6 +55,19 @@ function AppContent() {
     return desktop.app.onBackendStopped(() => setBackendStopped(true))
   }, [desktop])
 
+  // 入场动画只属于挂载时的一次演出：动画结束后标记元素，后续快照刷新或重渲染
+  // 不能再让同一张卡片重新播动画。切换页面会创建新节点，入场仍会正常播放。
+  useEffect(() => {
+    const handleAnimationEnd = (event: AnimationEvent) => {
+      const target = event.target
+      if (event.animationName === 'rise-in' && target instanceof HTMLElement && target.classList.contains('rise')) {
+        target.dataset.entered = 'true'
+      }
+    }
+    document.addEventListener('animationend', handleAnimationEnd, true)
+    return () => document.removeEventListener('animationend', handleAnimationEnd, true)
+  }, [])
+
   if (booting) return <BootSplash />
   if (bootError) return <BootError message={bootError} onRetry={() => { void bootstrap() }} />
   if (!status || status.mode === 'welcome' || !snapshot) return <ConnectScreen />

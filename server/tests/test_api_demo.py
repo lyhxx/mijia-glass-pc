@@ -70,8 +70,8 @@ def test_demo_enter_and_snapshot(demo_client):
     assert body["status"]["authenticated"] is False
     snapshot = body["snapshot"]
     assert snapshot["mode"] == "demo"
-    assert snapshot["summary"] == {"deviceCount": 19, "onlineCount": 18, "roomCount": 10, "sceneCount": 7}
-    assert len(snapshot["homes"]) == 2 and len(snapshot["devices"]) == 19 and len(snapshot["scenes"]) == 7
+    assert snapshot["summary"] == {"deviceCount": 20, "onlineCount": 19, "roomCount": 10, "sceneCount": 7}
+    assert len(snapshot["homes"]) == 2 and len(snapshot["devices"]) == 20 and len(snapshot["scenes"]) == 7
     # ISO 时间可解析
     parsed = datetime.fromisoformat(snapshot["generatedAt"].replace("Z", "+00:00"))
     assert parsed.tzinfo is not None
@@ -268,3 +268,53 @@ def test_unexpected_exception_returns_unified_500_without_leaking_details(tmp_pa
 def test_head_or_other_unknown_endpoints_are_json(bare_client):
     response = bare_client.get("/api/status/extra/unknown")
     assert response.status_code == 404 and error_of(response)["code"] == "NOT_FOUND"
+
+
+def test_welcome_rejects_device_insights(bare_client):
+    response = bare_client.get("/api/devices/yunqi-study-plug/insights")
+    assert response.status_code == 409 and error_of(response)["code"] == "NO_ACTIVE_SESSION"
+
+
+def test_demo_device_insights_energy_and_climate(demo_client):
+    # 计量插座：现在功率 + 今日/本周/累计用电 + 7 天用电序列
+    response = demo_client.get("/api/devices/yunqi-study-plug/insights")
+    assert response.status_code == 200
+    plug = response.json()
+    assert plug["deviceId"] == "yunqi-study-plug" and plug["source"] == "demo"
+    assert plug["temperature"] is None and plug["humidity"] is None
+    energy = plug["energy"]
+    assert energy["available"] is True and energy["currentPowerW"] == 86.5
+    assert energy["weekKwh"] == 3.1 and energy["totalKwh"] == 128.6
+    assert energy["todayKwh"] == energy["daily"][-1]["kwh"] == 0.49
+    assert len(energy["daily"]) == 7 and all(item["label"] and item["date"] for item in energy["daily"])
+    assert round(sum(item["kwh"] for item in energy["daily"]), 2) == energy["weekKwh"]
+
+    # 墙壁开关：同样有计量历史
+    switch = demo_client.get("/api/devices/yunqi-entry-switch/insights").json()
+    assert switch["energy"]["available"] is True and switch["energy"]["currentPowerW"] == 24.8
+    assert len(switch["energy"]["daily"]) == 7
+    # 关闭后功率归零，但当日/本周/累计用电记录仍保留
+    assert demo_client.post("/api/devices/yunqi-entry-switch/control", json={"capability": "power", "value": False}).status_code == 200
+    off = demo_client.get("/api/devices/yunqi-entry-switch/insights").json()["energy"]
+    assert off["currentPowerW"] == 0.0 and off["weekKwh"] == 1.68 and len(off["daily"]) == 7
+
+    # 温湿度计：24 小时历史，最后一点等于当前读数
+    sensor = demo_client.get("/api/devices/yunqi-kitchen-sensor/insights").json()
+    assert sensor["energy"]["available"] is False and sensor["energy"]["daily"] == []
+    assert sensor["energy"]["message"]
+    for key, current, decimals in (("temperature", 26.1, 1), ("humidity", 58, 0)):
+        series = sensor[key]
+        assert series["available"] is True and len(series["points"]) == 24
+        assert series["current"] == current and series["points"][-1]["value"] == current
+        assert series["minimum"] <= series["average"] <= series["maximum"]
+        assert all(len(point["label"]) == 5 and point["label"][2] == ":" for point in series["points"])
+    assert sensor["temperature"]["unit"] == "°C" and sensor["humidity"]["unit"] == "%"
+
+    # 普通灯具：没有用电/温湿度历史时给出说明，而不是伪造数据
+    light = demo_client.get("/api/devices/yunqi-living-ceiling/insights").json()
+    assert light["energy"]["available"] is False and light["energy"]["daily"] == []
+    assert light["temperature"] is None and light["humidity"] is None
+    assert light["energy"]["message"]
+
+    missing = demo_client.get("/api/devices/no-such-device/insights")
+    assert missing.status_code == 404 and error_of(missing)["code"] == "DEVICE_NOT_FOUND"

@@ -19,6 +19,7 @@ from .models import (
     ControlRequest,
     ControlResponse,
     DemoEnterResponse,
+    DeviceInsight,
     HealthResponse,
     QrPollResponse,
     QrStartResponse,
@@ -151,6 +152,10 @@ def create_app(
     @app.get("/api/snapshot", response_model=Snapshot, responses=ERROR_RESPONSES)
     def snapshot(refresh: bool = Query(default=False)) -> dict[str, Any]:
         return backend.get_snapshot(refresh=refresh)
+
+    @app.get("/api/devices/{device_id}/insights", response_model=DeviceInsight, responses=ERROR_RESPONSES)
+    def device_insights(device_id: str) -> dict[str, Any]:
+        return backend.get_device_insight(device_id)
 
     @app.post("/api/devices/{device_id}/control", response_model=ControlResponse, responses=ERROR_RESPONSES)
     def device_control(device_id: str, payload: ControlRequest = Body(...)) -> dict[str, Any]:

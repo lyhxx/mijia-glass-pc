@@ -35,7 +35,6 @@ export function SettingsPage() {
   const desktop = typeof window !== 'undefined' ? window.mijiaDesktop : undefined
   const [autoLaunch, setAutoLaunch] = useState(false)
   const [autoLaunchBusy, setAutoLaunchBusy] = useState(false)
-  const [electronVersion, setElectronVersion] = useState('')
   const [appVersion, setAppVersion] = useState(status?.version || APP_VERSION)
   const isDemo = status?.mode === 'demo'
   const isReal = status?.mode === 'real'
@@ -45,7 +44,7 @@ export function SettingsPage() {
   useEffect(() => {
     if (!desktop) return
     let alive = true
-    void desktop.app.getInfo().then((info) => { if (alive) { setElectronVersion(info.electron); setAppVersion(info.version) } }).catch(() => {})
+    void desktop.app.getInfo().then((info) => { if (alive) setAppVersion(info.version) }).catch(() => {})
     void desktop.app.getAutoLaunch().then((value) => { if (alive) setAutoLaunch(value) }).catch(() => {})
     return () => { alive = false }
   }, [desktop])
@@ -70,7 +69,7 @@ export function SettingsPage() {
   return (
     <div className="page settings-page" data-testid="page-settings">
       <PageHeader
-        eyebrow="设置 · SETTINGS"
+        eyebrow="设置"
         title={<>让这个家，<span className="greet-name">更合你的习惯</span></>}
         subtitle="从一束光到一次同步，把桌面上的米家调成你喜欢的样子。"
       />
@@ -122,20 +121,22 @@ export function SettingsPage() {
               <BrandGlyph className="about-brand__glyph" />
               <div className="about-brand__copy">
                 <strong>米家桌面 <span className="latin-italic">· 流光</span></strong>
-                <span>版本 {appVersion}{electronVersion ? ` · Electron ${electronVersion}` : ''} · 非官方桌面客户端</span>
+                <span>版本 {appVersion} · 非官方桌面客户端</span>
               </div>
               <span className="chip chip--soft">v{appVersion}</span>
             </div>
             <div className="about-meta">
-              <div><span>界面框架</span><b>Liquid Glass UI · React 19</b></div>
-              <div><span>桌面容器</span><b>Electron · Windows</b></div>
-              <div><span>米家接口</span><b>mijiaAPI {status?.mijiaApiVersion ?? '5.0.0'}</b></div>
+              <div><span>界面风格</span><b>Liquid Glass 流光玻璃</b></div>
+              <div><span>运行平台</span><b>Windows 桌面版</b></div>
+              <div><span>米家接口</span><b>米家接口组件 {status?.mijiaApiVersion ?? '5.0.0'}</b></div>
             </div>
             <div className="about-links">
-              <a href="https://liquidglass.onemorethink.dev/docs" target="_blank" rel="noreferrer">Liquid Glass 文档 <HugeiconsIcon icon={ExternalLinkIcon} size={13} /></a>
-              <a href="https://mijia-api.do1e.com/guide/introduction" target="_blank" rel="noreferrer">mijiaAPI 文档 <HugeiconsIcon icon={ExternalLinkIcon} size={13} /></a>
+              <a href="https://liquidglass.onemorethink.dev/docs" target="_blank" rel="noreferrer">流光玻璃组件文档 <HugeiconsIcon icon={ExternalLinkIcon} size={13} /></a>
+              <a href="https://mijia-api.do1e.com/guide/introduction" target="_blank" rel="noreferrer">米家接口组件文档 <HugeiconsIcon icon={ExternalLinkIcon} size={13} /></a>
+              <a href="https://github.com/lyhxx/mijia-glass-pc/blob/main/LICENSE" target="_blank" rel="noreferrer">GPL-3.0-or-later 许可 <HugeiconsIcon icon={ExternalLinkIcon} size={13} /></a>
+              <a href="https://github.com/lyhxx/mijia-glass-pc" target="_blank" rel="noreferrer">源代码 <HugeiconsIcon icon={ExternalLinkIcon} size={13} /></a>
             </div>
-            <p className="about-disclaimer">「米家桌面 · 流光」是独立开发的第三方客户端，与小米公司没有隶属关系。米家、米家 App 等名称与商标归其权利人所有。请仅用于个人自用与学习。</p>
+            <p className="about-disclaimer">「米家桌面 · 流光」是独立开发的第三方客户端，与小米公司没有隶属关系。米家、米家 App 等名称与商标归其权利人所有。本项目整体以 GPL-3.0-or-later 许可证发布，完整许可与第三方声明随应用附带（资源目录 legal/）；你可以按该许可证使用、修改与再分发。</p>
           </section>
         </div>
 
@@ -157,7 +158,7 @@ export function SettingsPage() {
 
             <div className="settings-account__facts">
               <div><HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} /><span>{isDemo ? '演示模式不联网，所有操作只改变本机演示数据。' : '设备、场景与房间来自你的米家账号，实时同步。'}</span></div>
-              <div><HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} /><span>登录凭据由 mijiaAPI 保存在本机数据目录，不经过第三方服务器。</span></div>
+              <div><HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} /><span>登录凭据由米家接口组件保存在本机数据目录，不经过第三方服务器。</span></div>
               <div><HugeiconsIcon icon={CheckmarkCircle02Icon} size={16} /><span>{isReal ? `共同步 ${snapshot?.devices.length ?? 0} 台设备，${snapshot?.scenes.length ?? 0} 个手动场景。` : '切换到真实账号后，可用同一套界面控制家中的米家设备。'}</span></div>
             </div>
 
@@ -196,7 +197,7 @@ export function SettingsPage() {
             </div>
             <ul className="privacy-list">
               <li><span>01</span><div><strong>本地优先</strong><p>界面状态、收藏与偏好保存在本机；没有自建云端账号，也没有统计埋点。</p></div></li>
-              <li><span>02</span><div><strong>只连接必要的服务</strong><p>登录与设备控制直接连接米家服务；设备能力规格从 miot-spec.org 读取并按型号缓存。</p></div></li>
+              <li><span>02</span><div><strong>只连接必要的服务</strong><p>登录与设备控制直接连接米家服务；设备能力由米家规格服务提供，并按型号缓存在本机。</p></div></li>
               <li><span>03</span><div><strong>随时可以离开</strong><p>退出登录会删除本机凭据；卸载应用后，本地数据目录可由你手动清除。</p></div></li>
             </ul>
             <div className="settings-privacy__foot">

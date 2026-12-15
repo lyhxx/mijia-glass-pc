@@ -13,3 +13,4 @@ server/dist/
 .env
 .env.*
 !.env.example
+.release-notes.md

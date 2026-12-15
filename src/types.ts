@@ -94,6 +94,36 @@ export interface EnergySummary {
   breakdown: EnergyBreakdown[]
   insight: string
 }
+export interface InsightPoint { label: string; value: number }
+export interface EnergyInsight {
+  available: boolean
+  currentPowerW: number | null
+  todayKwh: number | null
+  weekKwh: number | null
+  totalKwh: number | null
+  unit: string
+  daily: EnergyDay[]
+  message: string | null
+}
+export interface ClimateInsight {
+  available: boolean
+  current: number | null
+  unit: string
+  average: number | null
+  minimum: number | null
+  maximum: number | null
+  points: InsightPoint[]
+  message: string | null
+}
+export interface DeviceInsight {
+  deviceId: string
+  generatedAt: string
+  source: 'demo' | 'mijia' | 'unavailable'
+  energy: EnergyInsight
+  temperature: ClimateInsight | null
+  humidity: ClimateInsight | null
+  message: string | null
+}
 export interface SnapshotSummary { deviceCount: number; onlineCount: number; roomCount: number; sceneCount: number }
 export interface Snapshot {
   mode: 'real' | 'demo'

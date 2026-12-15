@@ -8,9 +8,9 @@ import { APP_VERSION } from '@/lib/version'
 import { QrPanel } from './QrPanel'
 
 const FEATURES = [
-  { icon: QrCodeIcon, tone: 'amber', title: '用米家 App 扫码连接', desc: '不需要输入密码，登录凭据由 mijiaAPI 保存在本机。' },
+  { icon: QrCodeIcon, tone: 'amber', title: '用米家 App 扫码连接', desc: '不需要输入密码，登录凭据只保存在这台电脑上。' },
   { icon: LampIcon, tone: 'jade', title: '一扇窗口，照看整个家', desc: '灯光、温度、帘影与场景，都收进桌面上的方寸之间。' },
-  { icon: SparklesIcon, tone: 'sky', title: '会折射光的界面', desc: '每一枚按钮、每一张卡片，都来自 Liquid Glass UI。' },
+  { icon: SparklesIcon, tone: 'sky', title: '会折射光的界面', desc: '每一枚按钮、每一张卡片，都有会折射光的玻璃质感。' },
 ]
 
 export function ConnectScreen() {
@@ -34,11 +34,11 @@ export function ConnectScreen() {
                 <strong>米家桌面</strong>
                 <span className="latin-italic">流光</span>
               </div>
-              <span className="connect-brand__badge">WINDOWS</span>
+              <span className="connect-brand__badge">Windows 桌面版</span>
             </div>
 
             <div className="connect-hero__copy">
-              <div className="eyebrow">MIJIA · DESKTOP · IN FLOW</div>
+              <div className="eyebrow">米家桌面 · 流光</div>
               <h1 className="connect-title display-serif">让家，<br />在桌面<span className="connect-title__accent">流转</span>。</h1>
               <p className="connect-lead">扫码连接你的米家账号，在一扇更安静的窗口里，照看灯光、温度与每一个日常。光会折射，家会回应。</p>
 
@@ -79,7 +79,7 @@ export function ConnectScreen() {
                 </div>
                 <div className="connect-card__trust">
                   <HugeiconsIcon icon={Shield01Icon} size={17} />
-                  <p>登录凭据只保存在这台电脑上，由 mijiaAPI 维护，不会上传到其他服务器。</p>
+                  <p>登录凭据只保存在这台电脑上，由米家接口组件维护，不会上传到其他服务器。</p>
                 </div>
               </div>
             ) : (
@@ -99,7 +99,7 @@ export function ConnectScreen() {
           </section>
         </div>
         <footer className="connect-footer">
-          非小米官方产品 · 基于 <a href="https://liquidglass.onemorethink.dev/docs" target="_blank" rel="noreferrer">Liquid Glass</a> 与 <a href="https://mijia-api.do1e.com/guide/introduction" target="_blank" rel="noreferrer">mijiaAPI</a> · 米家桌面 · 流光 v{APP_VERSION}
+          非小米官方产品 · 界面采用<a href="https://liquidglass.onemorethink.dev/docs" target="_blank" rel="noreferrer">流光玻璃组件</a> · 米家接口采用<a href="https://mijia-api.do1e.com/guide/introduction" target="_blank" rel="noreferrer">米家接口组件</a> · v{APP_VERSION}
         </footer>
       </div>
     </div>

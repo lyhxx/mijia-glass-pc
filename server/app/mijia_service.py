@@ -60,7 +60,9 @@ from .mijia_adapter import (
     build_room_index,
     build_scenes,
     category_for_device,
+    localize_device_name,
     parse_spec,
+    parse_statistics_entries,
     raw_value_for_write,
 )
 from .spec_client import SpecClient
@@ -108,6 +110,32 @@ def _safe_int(value: Any) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+def _number_or_none(value: Any) -> float | int | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    return value if math.isfinite(float(value)) else None
+
+
+WEEKDAY_CN = ("周一", "周二", "周三", "周四", "周五", "周六", "周日")
+
+
+@dataclass(frozen=True)
+class EnergyStatProfile:
+    """经核对的单一型号云端用电统计口径（原始值 × scale = kWh）。"""
+
+    key: str
+    data_type: str
+    scale: float
+
+
+# 只收录已经核对过官方换算的型号。宁可暂时不显示，也不把原始报价当度。
+# cuco.plug.v3（米家智能插座3）：规格写明 power-consumption 单位 0.01 kWh，
+# 米家插件按日统计的算法是 stat_day_v3 的原始值 × 0.01。
+ENERGY_STAT_PROFILES: dict[str, EnergyStatProfile] = {
+    "cuco.plug.v3": EnergyStatProfile(key="11.1", data_type="stat_day_v3", scale=0.01),
+}
 
 
 def _api_error_code(exc: BaseException) -> int | None:
@@ -510,7 +538,7 @@ class BackendService:
                 spec_by_did[did] = parsed
             record: dict[str, Any] = {
                 "id": did,
-                "name": str(raw.get("name") or raw.get("model") or did),
+                "name": localize_device_name(raw.get("name") or raw.get("model") or did, raw.get("model")),
                 "model": str(raw.get("model") or ""),
                 "category": category_for_device(raw.get("spec_type"), raw.get("model")),
                 "homeId": row["homeId"],
@@ -613,6 +641,171 @@ class BackendService:
         }
         self._device_specs = spec_by_did
         return snapshot
+
+    # ------------------------------------------------------------------
+    # 设备洞察：用电 / 温湿度历史
+    # ------------------------------------------------------------------
+    def get_device_insight(self, device_id: str) -> dict[str, Any]:
+        """返回单台设备的用电 / 温湿度历史；真实模式尽力调用米家统计接口并诚实降级。"""
+        with self._lock:
+            if self._mode == "demo":
+                return self._demo.device_insight(device_id)
+            if self._mode != "real":
+                raise no_active_session()
+            api = self._api
+            if api is None or not self._authenticated:
+                raise auth_required()
+            device = self._find_cached_device_locked(device_id)
+            if device is None:
+                self._refresh_real_snapshot_locked()
+                device = self._find_cached_device_locked(device_id)
+                if device is None:
+                    raise device_not_found()
+            parsed = self._device_specs.get(device_id)
+            try:
+                return self._build_real_device_insight_locked(api, device, parsed)
+            except Exception as exc:
+                if self._is_auth_exception(exc):
+                    self._raise_api_exception_locked(exc)
+                logger.info("设备洞察获取失败: %s", type(exc).__name__)
+                return self._unavailable_insight(device, "米家统计服务暂时不可用，稍后再试。")
+
+    def _unavailable_insight(self, device: dict[str, Any], message: str) -> dict[str, Any]:
+        state = device.get("state") or {}
+        return {
+            "deviceId": device["id"],
+            "generatedAt": utc_now_iso(),
+            "source": "unavailable",
+            "energy": {
+                "available": False,
+                "currentPowerW": _number_or_none(state.get("powerW")),
+                "todayKwh": None, "weekKwh": None,
+                "totalKwh": _number_or_none(state.get("energyKwh")),
+                "unit": "kWh", "daily": [], "message": message,
+            },
+            "temperature": None, "humidity": None, "message": message,
+        }
+
+    def _safe_statistics_locked(self, api: Any, device_id: str, key: str, data_type: str, limit: int, start: float, end: float) -> list[dict[str, Any]]:
+        if not hasattr(api, "get_statistics"):
+            return []
+        try:
+            raw = api.get_statistics({
+                "did": device_id,
+                "key": key,
+                "data_type": data_type,
+                "limit": limit,
+                "time_start": int(start),
+                "time_end": int(end),
+            })
+        except Exception as exc:
+            if self._is_auth_exception(exc):
+                raise
+            logger.info("设备统计接口失败: %s", type(exc).__name__)
+            return []
+        return parse_statistics_entries(raw)
+
+    def _build_real_device_insight_locked(self, api: Any, device: dict[str, Any], parsed: ParsedSpec | None) -> dict[str, Any]:
+        state = device.get("state") or {}
+        readouts: dict[str, Any] = {}
+        if parsed is not None:
+            for read_prop in parsed.read_props:
+                if read_prop.is_readout and read_prop.state_key not in readouts:
+                    readouts[read_prop.state_key] = read_prop.binding
+        now = time.time()
+        model = str(device.get("model") or "").lower()
+        profile = ENERGY_STAT_PROFILES.get(model)
+        energy: dict[str, Any] = {
+            "available": False,
+            "currentPowerW": _number_or_none(state.get("powerW")),
+            "todayKwh": None, "weekKwh": None,
+            # 不再把 power-consumption 的原始读数当 kWh。累计口径未核对的型号留空。
+            "totalKwh": None,
+            "unit": "kWh", "daily": [], "message": None,
+        }
+        if profile is not None:
+            entries = self._safe_statistics_locked(api, device["id"], profile.key, profile.data_type, 7, now - 7 * 86400, now)
+            by_day: dict[str, float] = {}
+            for item in entries:
+                ts = item["time"]
+                if item["value"] < 0:
+                    continue
+                day = time.strftime("%Y-%m-%d", time.localtime(ts))
+                # 原始统计值乘以官方倍率（cuco.plug.v3 为 0.01）。
+                by_day[day] = by_day.get(day, 0.0) + float(item["value"]) * profile.scale
+            daily = [
+                {"label": WEEKDAY_CN[time.strptime(day, "%Y-%m-%d").tm_wday], "date": day, "kwh": round(kwh, 3)}
+                for day, kwh in sorted(by_day.items())
+            ][-7:]
+            if daily:
+                energy.update({
+                    "available": True,
+                    "daily": daily,
+                    "todayKwh": daily[-1]["kwh"],
+                    "weekKwh": round(sum(item["kwh"] for item in daily), 3),
+                })
+        if not energy["available"]:
+            metered_category = device.get("category") in {"outlet", "switch"}
+            if profile is not None:
+                energy["message"] = (
+                    "这台设备暂时没有可读取的云端用电统计；当前功率来自设备实时读数。"
+                    if energy["currentPowerW"] is not None
+                    else "这台设备暂时没有可读取的云端用电统计。"
+                )
+            elif metered_category:
+                energy["message"] = (
+                    "该型号的用电统计口径尚未核对，暂不展示历史用电量，避免把原始数字误当成度数。"
+                    + ("当前功率仍来自设备实时读数。" if energy["currentPowerW"] is not None else "")
+                )
+            else:
+                energy["message"] = "这台设备没有可读取的用电记录。"
+
+        climate: dict[str, Any] = {}
+        for key, unit, data_type, limit, decimals in (
+            ("temperature", "°C", "stat_hour_v3", 24, 1),
+            ("humidity", "%", "stat_hour_v3", 24, 0),
+        ):
+            if key not in readouts:
+                continue
+            current = _number_or_none(state.get(key))
+            read_prop = readouts[key]
+            entries = self._safe_statistics_locked(api, device["id"], f"{read_prop.siid}.{read_prop.piid}", data_type, limit, now - 24 * 3600, now)
+            points = [
+                {"label": time.strftime("%H:%M", time.localtime(item["time"])), "value": round(item["value"], decimals)}
+                for item in entries
+                if key != "humidity" or item["value"] >= 0
+            ]
+            if points:
+                values = [float(point["value"]) for point in points]
+                current = values[-1] if current is None else current
+                climate[key] = {
+                    "available": True,
+                    "current": current,
+                    "unit": unit,
+                    "average": round(sum(values) / len(values), decimals),
+                    "minimum": min(values),
+                    "maximum": max(values),
+                    "points": points,
+                    "message": None,
+                }
+            else:
+                climate[key] = {
+                    "available": False,
+                    "current": current,
+                    "unit": unit,
+                    "average": None, "minimum": None, "maximum": None,
+                    "points": [],
+                    "message": "这台设备目前只上报实时读数，米家统计接口没有返回历史数据。",
+                }
+        return {
+            "deviceId": device["id"],
+            "generatedAt": utc_now_iso(),
+            "source": "mijia",
+            "energy": energy,
+            "temperature": climate.get("temperature"),
+            "humidity": climate.get("humidity"),
+            "message": None,
+        }
 
     # ------------------------------------------------------------------
     # 控制

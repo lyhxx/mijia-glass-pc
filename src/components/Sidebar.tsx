@@ -58,7 +58,7 @@ export function Sidebar() {
           <GlassDropdownMenuTrigger asChild>
             <button type="button" className="home-switch" aria-label="切换家庭" data-testid="home-switcher">
               <span className="home-switch__top">
-                <span>MY HOME</span>
+                <span>我的家</span>
                 <span className="inline-flex items-center gap-1 text-[11px] tracking-normal" style={{ color: 'var(--cream-soft)' }}>
                   切换 <HugeiconsIcon icon={ArrowDown01Icon} size={12} />
                 </span>

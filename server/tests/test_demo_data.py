@@ -23,7 +23,7 @@ ALLOWED_CATEGORIES = {
     "gateway", "lock", "camera", "other",
 }
 ALLOWED_CAPS = {"power", "brightness", "colorTemp", "targetTemp", "mode", "fanSpeed", "position", "humidity", "volume", "speed"}
-READOUT_KEYS = {"temperature", "humidity", "pm25", "battery", "powerW"}
+READOUT_KEYS = {"temperature", "humidity", "pm25", "battery", "powerW", "energyKwh"}
 
 
 def devices_by_id(snapshot: dict) -> dict[str, dict]:
@@ -43,23 +43,23 @@ def test_demo_catalog_structure():
     homes = snapshot["homes"]
     assert [home["name"] for home in homes] == ["云栖公寓", "湖畔小院"]
     yunqi, hupan = homes
-    assert yunqi["roomCount"] == 7 and yunqi["deviceCount"] == 16 and yunqi["onlineCount"] == 15
+    assert yunqi["roomCount"] == 7 and yunqi["deviceCount"] == 17 and yunqi["onlineCount"] == 16
     assert hupan["roomCount"] == 3 and hupan["deviceCount"] == 3 and hupan["onlineCount"] == 3
     assert [room["name"] for room in yunqi["rooms"]] == ["客厅", "主卧", "书房", "次卧", "厨房", "阳台", "玄关"]
     assert {room["name"] for room in hupan["rooms"]} == {"庭院", "客厅", "门廊"}
-    assert sum(room["deviceCount"] for room in yunqi["rooms"]) == 16
+    assert sum(room["deviceCount"] for room in yunqi["rooms"]) == 17
     assert sum(room["deviceCount"] for room in hupan["rooms"]) == 3
     assert yunqi["rooms"][0]["deviceCount"] == 7
 
-    assert snapshot["summary"] == {"deviceCount": 19, "onlineCount": 18, "roomCount": 10, "sceneCount": 7}
-    assert len(snapshot["devices"]) == 19
-    assert len({device["id"] for device in snapshot["devices"]}) == 19
+    assert snapshot["summary"] == {"deviceCount": 20, "onlineCount": 19, "roomCount": 10, "sceneCount": 7}
+    assert len(snapshot["devices"]) == 20
+    assert len({device["id"] for device in snapshot["devices"]}) == 20
 
     yunqi_names = {device["name"] for device in snapshot["devices"] if device["homeId"] == yunqi["id"]}
     assert yunqi_names == {
         "客厅吊灯", "落地阅读灯", "客厅空调", "南向纱帘", "空气净化器", "主卧床头灯", "主卧空调",
         "无雾加湿器", "书房屏幕挂灯", "书房智能插座", "次卧吸顶灯", "厨房温湿度计", "阳台遮光帘",
-        "玄关感应灯", "小爱音箱", "扫拖机器人",
+        "玄关感应灯", "玄关墙壁开关", "小爱音箱", "扫拖机器人",
     }
     hupan_names = {device["name"] for device in snapshot["devices"] if device["homeId"] == hupan["id"]}
     assert hupan_names == {"庭院灯", "客厅空调", "安防摄像头"}
@@ -190,7 +190,7 @@ def test_demo_state_and_capability_invariants():
     assert states["无雾加湿器"]["humidity"] == 55
     assert states["小爱音箱"]["volume"] == 35
     assert states["扫拖机器人"]["battery"] == 78
-    assert len(snapshot["devices"]) == 19
+    assert len(snapshot["devices"]) == 20
 
 
 def test_demo_snapshot_returns_isolated_copies():
@@ -407,4 +407,4 @@ def test_demo_store_reset():
 
 def test_demo_account_constant():
     assert DEMO_ACCOUNT == {"nickname": "林逸", "userId": "demo"}
-    assert len(DEMO_DEVICES) == 19 and len(DEMO_HOMES) == 2 and len(DEMO_SCENES) == 7
+    assert len(DEMO_DEVICES) == 20 and len(DEMO_HOMES) == 2 and len(DEMO_SCENES) == 7

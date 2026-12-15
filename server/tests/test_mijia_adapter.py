@@ -18,7 +18,9 @@ from app.mijia_adapter import (
     coerce_state_value,
     device_type_from_spec_type,
     enum_token,
+    localize_device_name,
     parse_spec,
+    parse_statistics_entries,
     raw_value_for_write,
     scene_kind_for_name,
 )
@@ -443,3 +445,77 @@ def test_account_from_auth():
     assert account_from_auth({"userId": "7"}) == {"nickname": "米家用户", "userId": "7"}
     assert account_from_auth({}) == {"nickname": "米家用户", "userId": ""}
     assert account_from_auth(None) == {"nickname": "米家用户", "userId": ""}
+
+
+def test_parse_statistics_entries_handles_literal_strings_and_noise():
+    raw = [
+        {"time": "2", "value": "[48.476]"},
+        {"time": 1, "value": "3.2"},
+        {"time": "bad", "value": "1"},
+        {"time": 3, "value": "not-a-number"},
+        {"time": 4, "value": None},
+        {"time": 5, "value": "[9.5, 10]"},
+    ]
+    assert parse_statistics_entries(raw) == [
+        {"time": 1, "value": 3.2},
+        {"time": 2, "value": 48.476},
+        {"time": 5, "value": 9.5},
+    ]
+    assert parse_statistics_entries(None) == []
+    assert parse_statistics_entries({"value": 1}) == []
+
+
+def test_parse_spec_maps_real_time_power_but_not_raw_energy():
+    spec = make_spec(
+        "outlet",
+        service(2, "switch", [prop(1, "on", "bool", ("read", "write"))]),
+        service(3, "power-consumption", [
+            prop(1, "power-consumption", "float", ("read",), unit="kWh"),
+            prop(2, "electric-power", "float", ("read",), unit="watt"),
+        ]),
+    )
+    parsed = parse_spec(spec)
+    readouts = {item.state_key: item for item in parsed.read_props if item.is_readout}
+    # power-consumption 的原始倍率因型号而异，不能直接当 kWh；只保留实时功率。
+    assert set(readouts) == {"powerW"}
+    assert (readouts["powerW"].binding.siid, readouts["powerW"].binding.piid) == (3, 2)
+    assert parsed.capabilities_by_key["power"]["writable"] is True
+
+
+def test_environment_readouts_ignore_device_self_temperature():
+    spec = make_spec(
+        "outlet",
+        service(2, "switch", [prop(1, "on", "bool", ("read", "write"))]),
+        service(12, "on-off-count", [prop(2, "temperature", "uint8", ("read",), unit="celsius")]),
+        service(4, "environment", [
+            prop(7, "temperature", "float", ("read",), unit="celsius"),
+            prop(8, "relative-humidity", "uint8", ("read",), unit="percentage"),
+        ]),
+    )
+    parsed = parse_spec(spec)
+    readouts = [item for item in parsed.read_props if item.is_readout]
+    assert [(item.state_key, item.binding.siid, item.binding.piid) for item in readouts] == [
+        ("temperature", 4, 7),
+        ("humidity", 4, 8),
+    ]
+    state = apply_prop_values(parsed, "plug-1", {("plug-1", 12, 2): 38, ("plug-1", 4, 7): 23.4, ("plug-1", 4, 8): 52})
+    assert state == {"temperature": 23.4, "humidity": 52}
+
+
+@pytest.mark.parametrize(
+    ("name", "model", "expected"),
+    [
+        ("Mijia Smart Plug 3", "cuco.plug.v3", "米家智能插座3"),
+        ("Mijia  Smart   Plug 3", "cuco.plug.v3", "米家智能插座3"),
+        ("Mijia Smart Plug 3 2", "cuco.plug.v3", "米家智能插座3 2"),
+        ("Mijia Smart Temperature and Humidity Monitor 3 Mini", "xiaomi.sensor_ht.mini", "米家智能温湿度计3 mini"),
+        ("Mijia Smart Temperatureand Humidity Monitor 3 Mini", "xiaomi.sensor_ht.mini", "米家智能温湿度计3 mini"),
+        ("Mijia Smart Temperature and Humidity Monitor 3 Mini 2", "xiaomi.sensor_ht.mini", "米家智能温湿度计3 mini 2"),
+        ("Mijia Smart Temperature and Humidity Monitor 3 Mini 3", "xiaomi.sensor_ht.mini", "米家智能温湿度计3 mini 3"),
+        ("Mijia Portable Photo Printer Pro", "xiaomi.printer.ricott", "米家口袋照片打印机Pro"),
+        ("Kitchen Plug", "cuco.plug.v3", "Kitchen Plug"),
+        ("阳台温湿度计", "xiaomi.sensor_ht.mini", "阳台温湿度计"),
+    ],
+)
+def test_localizes_official_english_names_and_keeps_custom_names(name, model, expected):
+    assert localize_device_name(name, model) == expected

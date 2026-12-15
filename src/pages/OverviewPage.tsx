@@ -147,7 +147,7 @@ export function OverviewPage() {
           <div className="section-head rise" style={{ '--enter-delay': '140ms' } as CSSProperties}>
             <div>
               <div className="eyebrow">日常所及</div>
-              <h2 id="common-devices-title" className="section-title display-serif">常用设备 <span className="latin-italic">at hand</span></h2>
+              <h2 id="common-devices-title" className="section-title display-serif">常用设备 <span className="section-note">顺手照看</span></h2>
             </div>
             <button type="button" className="link-quiet" onClick={() => setPage('devices')}>全部 {homeDevices.length} 台设备 <HugeiconsIcon icon={ArrowRight01Icon} size={14} /></button>
           </div>
@@ -192,7 +192,7 @@ export function OverviewPage() {
             <div className="rail-panel__head">
               <div>
                 <div className="eyebrow">这一周的用电</div>
-                <h2 id="rail-energy-title" className="rail-title display-serif">能耗 <span className="latin-italic">in light</span></h2>
+                <h2 id="rail-energy-title" className="rail-title display-serif">能耗 <span className="section-note">细水长流</span></h2>
               </div>
               <button type="button" className="link-quiet" onClick={() => setPage('energy')}>洞察 <HugeiconsIcon icon={ArrowUpRight01Icon} size={13} /></button>
             </div>

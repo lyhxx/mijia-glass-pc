@@ -49,7 +49,7 @@ export function DevicesPage() {
   return (
     <div className="page devices-page" data-testid="page-devices">
       <PageHeader
-        eyebrow="设备 · DEVICES"
+        eyebrow="设备"
         title={<>家里的<span className="greet-name">每一件小事</span></>}
         subtitle={<>{activeHome?.name ?? '我的家'} · 共 {homeDevices.length} 台设备，{onlineCount} 台在线。点开任意一张卡片，就能调节它的光、温度与节奏。</>}
         actions={

@@ -66,12 +66,18 @@ export function primaryStatus(device: Device): { value: string; unit: string; ca
   const power = s.power
   switch (device.category) {
     case 'light': {
-      if (power === false) return { value: '关', unit: '', caption: '灯光已关闭' }
+      if (power === false) {
+        const b = stateNumber(device, 'brightness')
+        return { value: '关', unit: '', caption: b === null ? '灯光已关闭' : `亮度设定 ${Math.round(b)}%` }
+      }
       const b = stateNumber(device, 'brightness')
       return { value: b === null ? '亮' : String(Math.round(b)), unit: b === null ? '' : '%', caption: '亮度' }
     }
     case 'air-conditioner': {
-      if (power === false) return { value: '关', unit: '', caption: '空调已关闭' }
+      if (power === false) {
+        const t = stateNumber(device, 'targetTemp')
+        return { value: '关', unit: '', caption: t === null ? '空调已关闭' : `设定 ${t}°C` }
+      }
       const t = stateNumber(device, 'targetTemp')
       return { value: t === null ? '开' : String(t), unit: t === null ? '' : '°', caption: '目标温度' }
     }
@@ -85,19 +91,25 @@ export function primaryStatus(device: Device): { value: string; unit: string; ca
       return p === null ? { value: '净', unit: '', caption: '空气净化中' } : { value: String(Math.round(p)), unit: '', caption: 'PM2.5 · μg/m³' }
     }
     case 'humidifier': {
-      if (power === false) return { value: '关', unit: '', caption: '加湿器已关闭' }
+      if (power === false) {
+        const h = stateNumber(device, 'humidity')
+        return { value: '关', unit: '', caption: h === null ? '加湿器已关闭' : `目标湿度 ${Math.round(h)}%` }
+      }
       const h = stateNumber(device, 'humidity')
       return h === null ? { value: '开', unit: '', caption: '加湿中' } : { value: String(Math.round(h)), unit: '%', caption: '目标湿度' }
     }
     case 'speaker': {
-      if (power === false) return { value: '关', unit: '', caption: '音箱已关闭' }
+      if (power === false) {
+        const v = stateNumber(device, 'volume')
+        return { value: '关', unit: '', caption: v === null ? '音箱已关闭' : `音量设定 ${Math.round(v)}%` }
+      }
       const v = stateNumber(device, 'volume')
       return { value: v === null ? '—' : String(Math.round(v)), unit: '%', caption: '当前音量' }
     }
     case 'sensor': {
       const t = stateNumber(device, 'temperature')
-      if (t !== null) return { value: t.toFixed(1), unit: '°C', caption: '室内温度' }
       const h = stateNumber(device, 'humidity')
+      if (t !== null) return { value: t.toFixed(1), unit: '°C', caption: h === null ? '室内温度' : `湿度 ${Math.round(h)}%` }
       return h === null ? { value: '在线', unit: '', caption: '正在感知' } : { value: String(Math.round(h)), unit: '%', caption: '相对湿度' }
     }
     case 'vacuum': {
@@ -105,14 +117,25 @@ export function primaryStatus(device: Device): { value: string; unit: string; ca
       return { value: b === null ? '在线' : String(Math.round(b)), unit: b === null ? '' : '%', caption: '剩余电量' }
     }
     case 'camera': return { value: '守护', unit: '', caption: '正在看家' }
+    case 'switch':
     case 'outlet': {
-      if (power === false) return { value: '关', unit: '', caption: '插座已断电' }
       const w = stateNumber(device, 'powerW')
-      return w === null ? { value: '开', unit: '', caption: '正在供电' } : { value: String(Math.round(w)), unit: 'W', caption: '实时功率' }
+      const kwh = stateNumber(device, 'energyKwh')
+      const livePower = typeof power === 'boolean' && !power ? 0 : w
+      if (kwh !== null) {
+        const caption = power === false || livePower === null ? '累计用电' : `累计用电 · 当前 ${Math.round(livePower)} W`
+        return { value: kwh.toFixed(1), unit: 'kWh', caption }
+      }
+      if (power === false) return { value: '关', unit: '', caption: device.category === 'outlet' ? '插座已断电' : '开关已关闭' }
+      if (w !== null) return { value: String(Math.round(w)), unit: 'W', caption: '实时功率' }
+      return { value: '开', unit: '', caption: device.category === 'outlet' ? '正在供电' : '开关已开启' }
     }
     default: {
-      const powered = power === false ? '已关闭' : '在线'
-      return { value: powered, unit: '', caption: device.online ? '设备运行正常' : '设备离线' }
+      if (power === false) return { value: '关', unit: '', caption: '设备已关闭' }
+      if (power === true) return { value: '开', unit: '', caption: '设备运行正常' }
+      return device.online
+        ? { value: '正常', unit: '', caption: '设备运行正常' }
+        : { value: '离线', unit: '', caption: '同步后会自动恢复' }
     }
   }
 }

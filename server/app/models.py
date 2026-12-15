@@ -139,6 +139,43 @@ class EnergySummary(APIModel):
     insight: str
 
 
+class InsightPoint(APIModel):
+    label: str
+    value: Number
+
+
+class EnergyInsight(APIModel):
+    available: bool
+    current_power_w: Number | None = None
+    today_kwh: Number | None = None
+    week_kwh: Number | None = None
+    total_kwh: Number | None = None
+    unit: str = "kWh"
+    daily: list[EnergyDay] = Field(default_factory=list)
+    message: str | None = None
+
+
+class ClimateInsight(APIModel):
+    available: bool
+    current: Number | None = None
+    unit: str
+    average: Number | None = None
+    minimum: Number | None = None
+    maximum: Number | None = None
+    points: list[InsightPoint] = Field(default_factory=list)
+    message: str | None = None
+
+
+class DeviceInsight(APIModel):
+    device_id: str
+    generated_at: str
+    source: Literal["demo", "mijia", "unavailable"]
+    energy: EnergyInsight
+    temperature: ClimateInsight | None = None
+    humidity: ClimateInsight | None = None
+    message: str | None = None
+
+
 class SnapshotSummary(APIModel):
     device_count: int
     online_count: int

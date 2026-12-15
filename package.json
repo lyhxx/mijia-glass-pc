@@ -5,7 +5,7 @@
   "description": "米家桌面 · 流光 — 基于 Liquid Glass 与 mijiaAPI 的非官方 PC 米家客户端",
   "main": "electron/main.cjs",
   "author": "MiHome Glass",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "type": "module",
   "scripts": {
     "dev": "concurrently -k -n WEB,SHELL -c cyan,magenta \"npm:dev:web\" \"npm:dev:electron\"",
@@ -26,7 +26,8 @@
     "dist:portable": "npm run build && npm run build:server && npm run setup:electron && electron-builder --win portable --publish never && node scripts/checksums.mjs",
     "checksums": "node scripts/checksums.mjs",
     "version:show": "node -p \"require('./package.json').version\"",
-    "setup:electron": "node node_modules/electron/install.js"
+    "setup:electron": "node node_modules/electron/install.js",
+    "release:notes": "node scripts/release-notes.mjs"
   },
   "dependencies": {},
   "devDependencies": {
@@ -76,6 +77,18 @@
       {
         "from": "server/dist/mijia-server.exe",
         "to": "backend/mijia-server.exe"
+      },
+      {
+        "from": "LICENSE",
+        "to": "legal/LICENSE"
+      },
+      {
+        "from": "NOTICE",
+        "to": "legal/NOTICE"
+      },
+      {
+        "from": "THIRD_PARTY_NOTICES.md",
+        "to": "legal/THIRD_PARTY_NOTICES.md"
       }
     ],
     "asar": true,

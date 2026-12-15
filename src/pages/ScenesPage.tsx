@@ -62,7 +62,7 @@ export function ScenesPage() {
   return (
     <div className="page scenes-page" data-testid="page-scenes">
       <PageHeader
-        eyebrow="场景 · SCENES"
+        eyebrow="场景"
         title={<>让家，<span className="greet-name">先你一步</span></>}
         subtitle={<>一盏灯的变化，就是一整天的情绪。把灯光、温度与帘影编排成一个按键，回家或入睡，都只需要轻轻一点。</>}
         actions={
@@ -93,7 +93,7 @@ export function ScenesPage() {
 
       <div className="scene-footnote">
         <HugeiconsIcon icon={InformationCircleIcon} size={14} />
-        <span>场景控制由 mijiaAPI 的「执行手动场景」接口提供；自动化（带触发条件）仍由米家云端照常运行。</span>
+        <span>带有触发条件的自动化仍由米家云端照常运行；这里展示并执行你在米家 App 中创建的手动场景。</span>
       </div>
     </div>
   )
