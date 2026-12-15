@@ -13,6 +13,9 @@ cd mijia-glass-pc
 # 安装前端与 Electron 构建依赖（运行时依赖已被 Vite 打包，均在 devDependencies）
 npm install
 
+# Electron 45 的 npm 包不自带二进制，需要显式下载一次（安装版/便携版打包脚本也会自动检查）
+npm run setup:electron
+
 # 创建 server/.venv（自动寻找本机 Python 3.10–3.13，包含 uv 管理的解释器）并安装后端依赖
 npm run setup:server
 
@@ -153,7 +156,7 @@ npm run checksums
 
 打包要点：
 
-- `build.electronDist = "node_modules/electron/dist"`：使用 `npm install` 已下载的本地 Electron，不重复下载。
+- `build.electronDist = "node_modules/electron/dist"`：使用本地已下载的 Electron，不从网络重复下载。Electron 45 的 npm 包不带二进制、也没有 postinstall，所以 `npm run dist*` / `pack` 会先执行 `npm run setup:electron`（即 `node node_modules/electron/install.js`）；GitHub Actions 同样通过 `npm run dist` 自动完成这一步。
 - `build.win.signExecutable = false`：只跳过代码签名，保留图标与版本资源写入（`resedit`）。
 - `build.npmRebuild = false` 且运行时依赖均为 devDependencies：应用运行时不需要 `node_modules`，`app.asar` 只包含 `dist/`、`electron/`、`package.json`（约 12 MB）。
 - 前端 `vite.config.ts` 使用 `base: "./"`，否则 `loadFile` 加载的 `file://` 页面无法解析绝对资源路径。
@@ -245,7 +248,7 @@ npm run version:show
 
 ### 构建时 Electron 二进制下载失败
 
-设置镜像后重试：`$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"; node node_modules\electron\install.js`。
+Electron 45 的 npm 包不含二进制，需要显式执行 `npm run setup:electron`。如果下载失败，设置镜像后重试：`$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"; npm run setup:electron`。
 
 ### `npm run dist` 首次构建很慢或需要联网
 
