@@ -1,0 +1,260 @@
+# 开发文档 · 米家桌面 · 流光
+
+> 面向开发者与维护者。产品介绍、下载与使用说明见 [README](../README.md)。
+
+## 1. 环境与启动
+
+要求：Windows 10/11 x64、Node.js ≥ 20、npm、Python 3.12（`mijiaAPI 5.0.0` 要求 ≥ 3.10；本项目在 Node 24.15、Python 3.12.12 上构建验证）。
+
+```powershell
+git clone https://github.com/lyhxx/mijia-glass-pc.git
+cd mijia-glass-pc
+
+# 安装前端与 Electron 构建依赖（运行时依赖已被 Vite 打包，均在 devDependencies）
+npm install
+
+# 创建 server/.venv（自动寻找本机 Python 3.10–3.13，包含 uv 管理的解释器）并安装后端依赖
+npm run setup:server
+
+# 启动桌面开发版：Vite + Electron；Electron 自动以随机端口启动本地 FastAPI sidecar
+npm run dev
+```
+
+- 如果自动脚本找不到 Python：设置 `PYTHON` 环境变量指向 Python 3.12 的 `python.exe` 后重新运行；也可以手动执行 `py -3.12 -m venv server\.venv` 与 `server\.venv\Scripts\python.exe -m pip install -r server\requirements-dev.txt`。
+- 如果 `npm install` 下载 Electron 二进制失败：`$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"; node node_modules\electron\install.js`。
+- 某些 IDE 环境会设置 `ELECTRON_RUN_AS_NODE=1`；`scripts/launch-electron.mjs` 会自动清除该环境变量再启动 Electron。
+- 仅用浏览器预览界面（仍需后端）：终端 A `npm run dev:api`（8765 端口），终端 B `npm run dev:browser`，打开 `http://127.0.0.1:5173`（Vite 已代理 `/api` → 8765）。
+
+## 2. 架构
+
+```text
+Electron 主进程 (electron/main.cjs)
+  · 无边框窗口 / 单实例 / 开机自启 / 外部链接拦截
+  · 选择空闲端口，启动 Python sidecar（dev: 虚拟环境；prod: 打包 exe）
+         │ contextBridge（contextIsolation + sandbox）
+React 渲染进程 · React 19 + Vite + Tailwind CSS v4
+  · src/components/liquid-glass/  Liquid Glass 原始组件（不改源码）
+  · src/pages/ + src/components/  概览 / 设备 / 场景 / 能耗 / 设置
+  · src/store/AppStore.tsx        应用状态、乐观更新、重试与回滚
+         │ 本机 HTTP（127.0.0.1:<随机端口>，仅回环）
+Python FastAPI sidecar (server/)
+  · 模式状态机 welcome / demo / real
+  · DemoStore：内存演示数据、控制与场景联动
+  · mijia_service：凭据、快照缓存、控制、场景、QR 长轮询、串行锁
+  · mijia_adapter + spec_client：miot-spec 解析、能力映射、规格缓存
+         │ mijiaAPI 5.0.0
+米家云 API（家庭 / 设备 / 场景 / 控制） · miot-spec.org
+```
+
+### 为什么是 Electron + Python sidecar
+
+- 米家接口 [`mijiaAPI`](https://mijia-api.do1e.com/guide/introduction) 是成熟的 Python 库（GPL-3.0）。与其在 Node 中重写签名和加密，不如作为独立进程运行，边界清晰，也方便升级。
+- Electron 提供真正的 Windows 桌面窗口体验（无边框、自启动、本地文件），同时完整使用 Liquid Glass 的 React 组件。
+- 后端只监听 `127.0.0.1` 的随机端口；前端不直接接触 `passToken` / `serviceToken`，由 preload 桥只暴露 API 地址与窗口/应用控制。
+- 发布版通过 PyInstaller 把后端打成单个 `mijia-server.exe`，由 Electron 从 `resources/backend` 启动，用户无需安装 Python。
+
+### 项目结构
+
+```text
+mijia-glass-pc/
+├── .github/workflows/        ci.yml（测试/构建）与 release.yml（双版本发布）
+├── electron/                  Electron 主进程与 preload
+├── src/                       React 渲染进程
+│   ├── components/liquid-glass/   Liquid Glass 组件（shadcn CLI 安装，源码保持原样）
+│   ├── components/            品牌、标题栏、侧边栏、设备卡片、弹窗、QR 等
+│   ├── pages/                 概览 / 设备 / 场景 / 能耗 / 设置；欢迎/连接页在 components 中
+│   ├── store/                 AppStore（全局状态）
+│   ├── lib/                   API 客户端、设备/场景元数据、版本、格式化
+│   └── types.ts               与后端契约一致的类型
+├── server/
+│   ├── app/                   FastAPI、演示数据、米家适配、规格缓存、服务层
+│   ├── tests/                 132 项 pytest
+│   ├── tools/live_check.py    真实 uvicorn 进程冒烟脚本
+│   ├── run.py                 后端入口
+│   └── requirements*.txt
+├── scripts/                   启动 Electron、构建 sidecar、图标、开发 API、校验和
+├── build/                     icon.png / icon.ico
+├── docs/                      DEVELOPMENT.md、API_CONTRACT.md、backend-notes.md、截图与调研资料
+├── release/                   安装版、便携版、校验文件（gitignore 忽略）
+├── CHANGELOG.md               更新日志
+└── package.json               npm 脚本、依赖与 electron-builder 配置
+```
+
+## 3. 版本号管理
+
+版本号遵循 SemVer，当前为 **1.0.0**；**[`package.json`](../package.json) 的 `version` 是唯一来源**。
+
+| 消费位置 | 注入方式 |
+| --- | --- |
+| Electron 窗口 / 安装包元数据 | `app.getVersion()` 读取打包后的 `package.json`；`electron-builder` 将其写入 exe 版本资源 |
+| 前端标题栏、欢迎页页脚、设置页初始值 | `vite.config.ts` 读取 `package.json.version`，通过 `define` 注入 `__APP_VERSION__`；`src/lib/version.ts` 导出 `APP_VERSION` |
+| 后端 `/api/health`、`/api/status`、OpenAPI | Electron 启动 sidecar 时把 `app.getVersion()` 放进环境变量 `MIJIA_GLASS_VERSION`；`server/app/config.py` 读取并作为 `Settings.version` |
+| 独立运行后端（不经 Electron） | 未设置 `MIJIA_GLASS_VERSION` 时回退到 `1.0.0`；需要覆盖时手动设置该环境变量 |
+
+### 升级版本号
+
+1. 修改 `package.json` 的 `version`（例如 `npm version patch --no-git-tag-version` 会同时更新 `package-lock.json`，或直接编辑为 `1.0.1`）；
+2. 在 [`CHANGELOG.md`](../CHANGELOG.md) 添加对应版本条目，提交并推送；
+3. 创建并推送同名标签：`git tag v1.0.1 && git push origin v1.0.1`；也可以手动运行 **Release Windows** 工作流；
+4. 工作流会校验标签 `v<version>` 与 `package.json` 严格一致（见 `release.yml` 的 *Resolve and validate version* 步骤）；不一致会在构建前失败；
+5. 构建后可以用 `npm run version:show` 查看版本，或对照 `release/SHA256SUMS.txt`。
+
+> 版本发布后不要修改已推送标签指向的提交或复用版本号；需要修复时发布新的 patch 版本。
+
+## 4. 与米家接口的衔接
+
+后端使用固定版本 `mijiaAPI==5.0.0`，接入方式遵循[官方文档](https://mijia-api.do1e.com/guide/introduction)：
+
+- **登录**：`mijiaAPI(auth.json)`，使用 `_get_qr_login_data()` 取得二维码登录数据，再用 `_complete_qr_login(login_data)` 在后台线程完成长轮询；二维码由 `qrcode` 在本地渲染成 SVG。登录成功后才把 staging 凭据原子替换到 `auth.json`。
+- **家庭与设备**：`get_homes_list()`、`get_devices_list()`、`get_shared_devices_list()`；房间通过 `roomlist[].dids` 反查。
+- **场景**：`get_scenes_list()`、`run_scene(scene_id, home_id)`。
+- **设备控制**：根据设备的 `spec_type` 从 miot-spec.org 获取规格并缓存，解析可写属性与读数属性，再调用 `set_devices_prop` / 批量 `get_devices_prop`。
+- **自动刷新**：真实模式默认每 30 秒在后台同步一次快照；设置中可改为 15 秒 / 1 分钟 / 2 分钟。演示模式不轮询。
+
+完整 HTTP 接口契约见 [`API_CONTRACT.md`](API_CONTRACT.md)，后端实现细节与设计取舍见 [`backend-notes.md`](backend-notes.md)。
+
+### 真实模式当前边界（重要）
+
+- **真实扫码登录在本构建环境未完成实机验证**：本机网络无法连接 `account.xiaomi.com`（无论直连还是经系统代理都出现 TLS 握手失败 / 连接重置），因此没有可用的真实账号二维码来实测完整登录与真实云端数据。QR 状态机与真实数据适配由构造数据的自动化测试覆盖。
+- 真实设备的可调项取决于 `spec_type` 与 miot-spec.org 的属性定义。没有匹配到可写属性的设备会显示为只读/无控件，并在快照 `notices` 中说明。
+- 真实账号的能耗看板暂未接入（`energy.available = false`）；演示模式提供完整预览。
+- 真实设备的新增、删除、重命名、房间调整和场景编排仍需在米家 App 中完成。
+- 真实快照/控制依赖 `mijiaAPI` 的同步 HTTP 调用（库无超时参数）；极慢网络下可能超过前端 25 秒请求超时，界面会提示失败并允许重试，不会丢失凭据。
+- `mijiaAPI` 采用 GPL-3.0；分发包含它的安装包时应遵守其许可证，详见 [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md)。
+
+## 5. 构建与打包
+
+```powershell
+# 类型检查 + 前端生产构建（含 CSP 与相对资源路径 base: ./）
+npm run build
+
+# 后端打包成 server\dist\mijia-server.exe（首次会自动安装 PyInstaller）
+npm run build:server
+
+# 一次生成两个分发版本：NSIS 安装版 + 单文件便携版 + SHA256SUMS.txt
+npm run dist
+
+# 单独构建其中一个：
+npm run dist:installer   # release\MiHomeGlass-<version>-Setup.exe
+npm run dist:portable    # release\MiHomeGlass-<version>-Portable.exe
+
+# 重新计算 release 中已有产物的校验值
+npm run checksums
+```
+
+`npm run dist` 流程：`npm run build` → `npm run build:server` → `electron-builder --win`（同时构建 `nsis` 与 `portable` 两个 x64 目标）→ `node scripts/checksums.mjs`。
+
+| 文件 | 说明 |
+| --- | --- |
+| `release\MiHomeGlass-<version>-Setup.exe` | 安装版：NSIS 向导、可选目录、创建桌面/开始菜单快捷方式、可从「应用和功能」卸载 |
+| `release\MiHomeGlass-<version>-Portable.exe` | 便携版：单文件 NSIS portable 包装，自解压到临时目录运行，不写安装目录 |
+| `release\SHA256SUMS.txt` | 以上两个 exe 的 SHA-256（`sha256sum` 格式） |
+| `release\win-unpacked\` | 免安装目录（`npm run pack` 或 electron-builder 的中间产物） |
+
+打包要点：
+
+- `build.electronDist = "node_modules/electron/dist"`：使用 `npm install` 已下载的本地 Electron，不重复下载。
+- `build.win.signExecutable = false`：只跳过代码签名，保留图标与版本资源写入（`resedit`）。
+- `build.npmRebuild = false` 且运行时依赖均为 devDependencies：应用运行时不需要 `node_modules`，`app.asar` 只包含 `dist/`、`electron/`、`package.json`（约 12 MB）。
+- 前端 `vite.config.ts` 使用 `base: "./"`，否则 `loadFile` 加载的 `file://` 页面无法解析绝对资源路径。
+- `vite.config.ts` 的 `productionCsp` 插件仅在构建时注入 CSP meta：`default-src self; script-src self; style-src self unsafe-inline; img-src self data: blob:; font-src self data:; connect-src self http://127.0.0.1:* ws://127.0.0.1:*` 等。
+- 主进程从 `/api/health` 读取真实 uvicorn PID，退出时用 `taskkill /pid <pid> /T /F`（同步）终止启动进程树与健康检查报告的进程，避免 Windows 上 venv launcher / PyInstaller 子进程残留。
+- 后端 exe 入口：`server\dist\mijia-server.exe --port <port> --data-dir <dir>`；Electron 启动时以随机空闲端口启动它并等待 `/api/health`。
+
+### 便携版与安装版行为
+
+- 安装版使用 NSIS 非一键安装（`oneClick: false`, `perMachine: false`），允许更改安装目录，创建桌面与开始菜单快捷方式；静默安装参数 `/S /D=<目录>`，卸载 `/S`。
+- 便携版是单文件 NSIS portable 包装：首次启动先解压 Electron 与 PyInstaller 后端到临时目录，再启动应用，因此比安装版慢几秒。
+- 便携版退出后会关闭后端与临时应用进程；用户数据（登录、设置）保存在 `%APPDATA%\米家桌面 · 流光`，不会随 exe 移动。
+
+## 6. GitHub Actions 与发布
+
+| 工作流 | 文件 | 触发 | 作用 |
+| --- | --- | --- | --- |
+| **CI** | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | push 到任意分支、Pull Request | `windows-latest` 上安装依赖、运行后端测试、前端类型检查与生产构建 |
+| **Release Windows** | [`.github/workflows/release.yml`](../.github/workflows/release.yml) | 推送 `v*` 标签、手动 `workflow_dispatch` | 校验版本 → 测试 → 构建安装版与便携版 → 上传 Artifacts → 发布 GitHub Release |
+
+### 触发一次发布
+
+**方式 A：推送标签（推荐）**
+
+```powershell
+# 确认 package.json.version = 1.0.1，提交后：
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+**方式 B：手动运行**
+
+在 GitHub 仓库 **Actions → Release Windows → Run workflow** 选择分支运行。工作流读取 `package.json` 的版本号；标签 `v<version>` 不存在时，会在当前提交上创建该标签（`target_commitish: github.sha`），并创建或更新对应 Release。
+
+运行完成后，在 **Releases** 页面可下载 `MiHomeGlass-<version>-Setup.exe`、`MiHomeGlass-<version>-Portable.exe`、`SHA256SUMS.txt`；同一次构建的三份文件也会保存在该次 Actions 运行的 **Artifacts** 中（保留 14 天）。
+
+### 权限与注意事项
+
+- 发布步骤使用内置 `GITHUB_TOKEN`（工作流声明 `permissions: contents: write`），不需要额外 Secrets。
+- 若发布时报 `403 Resource not accessible by integration`，到 **Settings → Actions → General → Workflow permissions** 选择 **Read and write permissions** 后重跑。
+- 标签推送时标签必须与 `package.json` 版本一致（例如 `v1.0.1` ↔ `1.0.1`），否则工作流在构建前失败。
+- 工作流只构建 x64 Windows 版本；未配置代码签名证书，资产是未签名构建。
+- Runner 上使用 `setup-python` 的 3.12 与 `setup-node` 的 Node 24；`npm ci` 按 `package-lock.json` 安装依赖。
+
+## 7. 测试与本地验收
+
+```powershell
+# 后端：132 项 pytest（演示模式、API 契约、真实适配纯函数、QR 状态机、spec 缓存、错误映射）
+npm run test:server
+# 或：server\.venv\Scripts\python.exe -m pytest server/tests -q
+
+# 真实 uvicorn 进程 + curl 的端到端冒烟（临时目录 + 空闲端口，自动关停）
+server\.venv\Scripts\python.exe server\tools\live_check.py
+
+# 前端类型检查
+npm run typecheck
+
+# 查看 package.json 版本号
+npm run version:show
+```
+
+本次交付在 Windows 上实际执行并通过的验证：
+
+- 后端 `pytest`：**132 passed**；`live_check.py`：全部通过（health → status → demo → snapshot → control → 校验错误 → scene → leave）。
+- 浏览器端到端（真实后端 + Chromium）：进入演示、卡片开关、滑块目标温度、空调模式下拉与风速分段、场景执行、搜索/房间筛选、离线设备提示、收藏、家庭切换、主题切换；无页面异常。
+- Electron 开发模式与生产构建冒烟：真实窗口、preload 桥、spawn sidecar、进入演示、Liquid Glass canvas 渲染、CSP 生效；关闭窗口后 sidecar 正常结束、无残留进程。
+- NSIS 安装版：静默安装到临时目录 → 启动已安装程序（`isPackaged=true`、后端来自 `resources/backend/mijia-server.exe`、进入演示、窗口最大化/还原）→ 静默卸载，目录与快捷方式清理干净，退出码均为 0。
+- 单文件便携版：在临时解压目录启动 → 标题栏显示 `v1.0.0`、`app.getInfo().version` 与 `/api/health.version` 均为 `1.0.0` → 进入演示，11 个玻璃 canvas 正常渲染 → 关闭窗口后进程退出码 0、无残留后端。
+- 版本注入改动后，后端测试与前端类型检查重新通过。
+
+### 当前本地构建产物（v1.0.0）
+
+| 文件 | 大小（字节） | SHA-256 |
+| --- | --- | --- |
+| `MiHomeGlass-1.0.0-Setup.exe` | 162,445,570 | `e8b37dbd4e6fc2362ced06e3b498c1a0b9951a1639caf2d2585cc6918ec3c398` |
+| `MiHomeGlass-1.0.0-Portable.exe` | 151,435,387 | `f29160f2aff95bc053d0827b3a4c2f2e1a7e47504a17468b14e94ce597c137ee` |
+
+> 每次重新构建的哈希可能不同；请以对应 Release 的 `SHA256SUMS.txt` 为准。
+
+## 8. 开发故障排查
+
+### `npm run dist` 提示缺少后端 exe
+
+先执行 `npm run build:server`，确认 `server\dist\mijia-server.exe` 存在；或直接执行 `npm run dist`（包含该步骤）。
+
+### electron-builder 报 `EBUSY: resource busy or locked ... app.asar`
+
+`release\win-unpacked\米家桌面 · 流光.exe` 正在运行并占用了 `app.asar`。关闭正在运行的米家桌面后再打包。
+
+### 构建时 Electron 二进制下载失败
+
+设置镜像后重试：`$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"; node node_modules\electron\install.js`。
+
+### `npm run dist` 首次构建很慢或需要联网
+
+PyInstaller 首次会安装，electron-builder 首次可能需要下载 NSIS / winCodeSign 等构建工具到本机缓存（`%LOCALAPPDATA%\electron-builder\Cache`）；应用依赖的 Electron 已由 npm 安装，不会重复下载。
+
+### 页面白屏（生产构建）
+
+检查 `dist/index.html` 中的资源路径是否以 `./assets/` 开头（`vite.config.ts` 必须保留 `base: "./"`）；并确认 `dist` 与 `electron` 均包含在 electron-builder 的 `files` 中。
+
+### 测试外部网络
+
+本机的系统代理（如 Clash）可能让 `account.xiaomi.com` 的 TLS 握手失败；这是环境网络问题，不是后端逻辑。可分别测试直连与系统代理，或在能正常打开米家 App 的网络环境中验证真实扫码。

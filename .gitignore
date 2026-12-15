@@ -1,0 +1,15 @@
+node_modules/
+dist/
+release/
+.data/
+.tmp/
+.spec-build/
+server/.venv/
+server/build/
+server/dist/
+**/__pycache__/
+.pytest_cache/
+*.log
+.env
+.env.*
+!.env.example

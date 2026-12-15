@@ -1,0 +1,120 @@
+{
+  "name": "mijia-glass-pc",
+  "private": true,
+  "version": "1.0.0",
+  "description": "米家桌面 · 流光 — 基于 Liquid Glass 与 mijiaAPI 的非官方 PC 米家客户端",
+  "main": "electron/main.cjs",
+  "author": "MiHome Glass",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "concurrently -k -n WEB,SHELL -c cyan,magenta \"npm:dev:web\" \"npm:dev:electron\"",
+    "dev:web": "vite",
+    "dev:electron": "wait-on http://127.0.0.1:5173 && node scripts/launch-electron.mjs --dev",
+    "dev:api": "node scripts/dev-api.mjs",
+    "dev:browser": "concurrently -k -n API,WEB -c green,cyan \"npm:dev:api\" \"npm:dev:web\"",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "npm run typecheck && vite build",
+    "build:server": "node scripts/build-server.mjs",
+    "dist": "npm run build && npm run build:server && electron-builder --win && node scripts/checksums.mjs",
+    "pack": "npm run build && npm run build:server && electron-builder --win --dir",
+    "test:server": "server\\.venv\\Scripts\\python.exe -m pytest server/tests -q",
+    "preview": "vite preview --host 127.0.0.1",
+    "start": "node scripts/launch-electron.mjs",
+    "setup:server": "node scripts/setup-server.mjs",
+    "dist:installer": "npm run build && npm run build:server && electron-builder --win nsis && node scripts/checksums.mjs",
+    "dist:portable": "npm run build && npm run build:server && electron-builder --win portable && node scripts/checksums.mjs",
+    "checksums": "node scripts/checksums.mjs",
+    "version:show": "node -p \"require('./package.json').version\""
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "concurrently": "^10.1.0",
+    "cross-env": "^10.1.0",
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0",
+    "playwright-core": "^1.66.0",
+    "shadcn": "^4.24.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.3",
+    "wait-on": "^9.5.1",
+    "@fontsource-variable/figtree": "^5.3.1",
+    "@fontsource-variable/fraunces": "^5.3.2",
+    "@fontsource-variable/noto-sans-sc": "^5.3.2",
+    "@fontsource-variable/noto-serif-sc": "^5.3.2",
+    "@hugeicons/core-free-icons": "^4.5.0",
+    "@hugeicons/react": "^1.1.11",
+    "@ui-sdk/core": "^0.1.0-beta.13",
+    "@ui-sdk/react": "^0.1.0-beta.13",
+    "clsx": "^2.1.1",
+    "motion": "^15.0.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwind-merge": "^3.7.3"
+  },
+  "productName": "米家桌面 · 流光",
+  "build": {
+    "appId": "com.mijiaglass.desktop",
+    "productName": "米家桌面 · 流光",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "server/dist/mijia-server.exe",
+        "to": "backend/mijia-server.exe"
+      }
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "米家桌面 · 流光",
+      "uninstallDisplayName": "米家桌面 · 流光",
+      "deleteAppDataOnUninstall": false,
+      "installerLanguages": [
+        "zh_CN"
+      ],
+      "language": "2052",
+      "artifactName": "MiHomeGlass-${version}-Setup.${ext}"
+    },
+    "electronDist": "node_modules/electron/dist",
+    "npmRebuild": false,
+    "portable": {
+      "artifactName": "MiHomeGlass-${version}-Portable.${ext}"
+    }
+  }
+}
